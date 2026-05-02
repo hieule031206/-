@@ -1,0 +1,564 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ImageIcon, Pencil, Plus } from "lucide-react";
+import { toast } from "sonner";
+
+import { CurrencyInput } from "@/components/currency-input";
+import { SearchWithSuggestions } from "@/components/search-with-suggestions";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { formatMoneyViWithUnit } from "@/lib/currency";
+import { UNIT_BASE_VI, UNIT_BOX_VI } from "@/lib/units";
+
+type MasterProduct = {
+  id: string;
+  imageUrl: string;
+  sku: string;
+  name: string;
+  baseUnit: string;
+  hasConversionUnit: boolean;
+  convertedUnitName: string;
+  conversionRatio: number;
+  stock: number;
+  mac: number;
+  prices: { store: number; shopee: number; tiktok: number; facebook: number };
+  status: "active" | "inactive";
+  trang_thai: "dang_ban" | "ngung_ban";
+};
+
+const defaultForm: MasterProduct = {
+  id: "",
+  imageUrl: "",
+  sku: "",
+  name: "",
+  baseUnit: UNIT_BASE_VI,
+  hasConversionUnit: false,
+  convertedUnitName: "",
+  conversionRatio: 1,
+  stock: 0,
+  mac: 0,
+  prices: { store: 0, shopee: 0, tiktok: 0, facebook: 0 },
+  status: "active",
+  trang_thai: "dang_ban",
+};
+
+function productToForm(p: MasterProduct): MasterProduct {
+  return { ...p };
+}
+
+export default function ProductsPage() {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogMode, setDialogMode] = useState<"add" | "edit">("add");
+  const [products, setProducts] = useState<MasterProduct[]>([]);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [form, setForm] = useState<MasterProduct>(defaultForm);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadProducts = async () => {
+      const res = await fetch("/api/products", { cache: "no-store" });
+      if (!res.ok || cancelled) return;
+      const rows = (await res.json()) as MasterProduct[];
+      const byId = new Map<string, MasterProduct>();
+      for (const r of rows) {
+        if (!byId.has(r.id)) byId.set(r.id, r);
+      }
+      setProducts([...byId.values()]);
+    };
+
+    void loadProducts();
+    const timer = setInterval(() => {
+      void loadProducts();
+    }, 5000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((item) => {
+      const matchSearch =
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        item.sku.toLowerCase().includes(q);
+      const matchStatus = statusFilter === "all" ? true : item.status === statusFilter;
+      return matchSearch && matchStatus;
+    });
+  }, [products, search, statusFilter]);
+
+  const searchSuggestions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    return products
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+      .map((p) => ({
+        key: p.id,
+        item: p,
+        label: p.name,
+        hint: `SKU: ${p.sku}`,
+      }));
+  }, [products, search]);
+
+  const openAdd = () => {
+    setDialogMode("add");
+    setForm({ ...defaultForm });
+    setDialogOpen(true);
+  };
+
+  const openEdit = (p: MasterProduct) => {
+    setDialogMode("edit");
+    setForm(productToForm(p));
+    setDialogOpen(true);
+  };
+
+  const closeDialog = () => {
+    setDialogOpen(false);
+    setForm({ ...defaultForm });
+    setDialogMode("add");
+  };
+
+  const submitProduct = () => {
+    if (!form.sku.trim() || !form.name.trim()) {
+      toast.error("Vui lòng nhập SKU và tên sản phẩm.");
+      return;
+    }
+
+    setSaving(true);
+    void (async () => {
+      const body = {
+        sku: form.sku,
+        name: form.name,
+        imageUrl: form.imageUrl,
+        baseUnit: UNIT_BASE_VI,
+        hasConversionUnit: form.hasConversionUnit,
+        convertedUnitName: form.hasConversionUnit ? UNIT_BOX_VI : "",
+        conversionRatio: form.conversionRatio,
+        stock: form.stock,
+        mac: form.mac,
+        priceStore: form.prices.store,
+        priceShopee: form.prices.shopee,
+        priceTiktok: form.prices.tiktok,
+        priceFacebook: form.prices.facebook,
+        status: form.status === "inactive" ? "INACTIVE" : "ACTIVE",
+      };
+
+      if (dialogMode === "add") {
+        const res = await fetch("/api/products", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => null)) as { message?: string } | null;
+          toast.error(data?.message || "Lưu sản phẩm thất bại.");
+          setSaving(false);
+          return;
+        }
+        const created = (await res.json()) as MasterProduct;
+        setProducts((prev) => {
+          const rest = prev.filter((p) => p.id !== created.id);
+          return [created, ...rest];
+        });
+        toast.success("Đã thêm sản phẩm mới.");
+      } else {
+        const res = await fetch(`/api/products/${form.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => null)) as { message?: string } | null;
+          toast.error(data?.message || "Cập nhật sản phẩm thất bại.");
+          setSaving(false);
+          return;
+        }
+        const updated = (await res.json()) as MasterProduct;
+        setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        toast.success("Đã cập nhật sản phẩm.");
+      }
+
+      closeDialog();
+      setSaving(false);
+    })();
+  };
+
+  const formFields = (
+    <>
+      <div className="space-y-3">
+        <h4 className="text-sm font-semibold text-slate-700">Thông tin chung</h4>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="space-y-1.5 md:col-span-3">
+            <Label htmlFor="imageUrl">Image URL</Label>
+            <Input
+              id="imageUrl"
+              value={form.imageUrl}
+              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+              placeholder="https://..."
+            />
+          </div>
+          <div className="space-y-1.5 md:col-span-2">
+            <Label htmlFor="name">Tên sản phẩm</Label>
+            <Input
+              id="name"
+              value={form.name}
+              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+              placeholder="Ví dụ: Máy khoan Bosch GSB 550"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="sku">SKU</Label>
+            <Input
+              id="sku"
+              value={form.sku}
+              onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value }))}
+              placeholder="BK-001"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <h4 className="text-sm font-semibold text-slate-700">Thiết lập đơn vị</h4>
+        <p className="text-sm text-slate-600">
+          Đơn vị tồn kho cố định: <span className="font-medium">{UNIT_BASE_VI}</span>. Có thể bán theo{" "}
+          <span className="font-medium">{UNIT_BOX_VI}</span> nếu bật quy đổi bên dưới.
+        </p>
+        <div className="flex items-center gap-2 rounded-md border p-3">
+          <Checkbox
+            id="hasConversion"
+            checked={form.hasConversionUnit}
+            onCheckedChange={(checked) =>
+              setForm((prev) => ({
+                ...prev,
+                hasConversionUnit: Boolean(checked),
+                convertedUnitName: Boolean(checked) ? UNIT_BOX_VI : "",
+              }))
+            }
+          />
+          <Label htmlFor="hasConversion">Cho phép bán theo {UNIT_BOX_VI} (quy đổi sang {UNIT_BASE_VI})</Label>
+        </div>
+        {form.hasConversionUnit && (
+          <div className="space-y-1.5 md:max-w-sm">
+            <Label htmlFor="conversionRatio">
+              1 {UNIT_BOX_VI} = bao nhiêu {UNIT_BASE_VI}?
+            </Label>
+            <Input
+              id="conversionRatio"
+              type="number"
+              min={1}
+              value={form.conversionRatio}
+              onChange={(e) =>
+                setForm((prev) => ({
+                  ...prev,
+                  conversionRatio: Math.max(1, Number(e.target.value) || 1),
+                }))
+              }
+              placeholder="Ví dụ: 12"
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        <h4 className="text-sm font-semibold text-slate-700">Giá bán đa kênh (VND)</h4>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="priceStore">Giá Cửa hàng</Label>
+            <CurrencyInput
+              id="priceStore"
+              value={form.prices.store}
+              onValueChange={(n) =>
+                setForm((prev) => ({
+                  ...prev,
+                  prices: { ...prev.prices, store: n },
+                }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="priceShopee">Giá Shopee</Label>
+            <CurrencyInput
+              id="priceShopee"
+              value={form.prices.shopee}
+              onValueChange={(n) =>
+                setForm((prev) => ({
+                  ...prev,
+                  prices: { ...prev.prices, shopee: n },
+                }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="priceTiktok">Giá Tiktok</Label>
+            <CurrencyInput
+              id="priceTiktok"
+              value={form.prices.tiktok}
+              onValueChange={(n) =>
+                setForm((prev) => ({
+                  ...prev,
+                  prices: { ...prev.prices, tiktok: n },
+                }))
+              }
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="priceFacebook">Giá Facebook</Label>
+            <CurrencyInput
+              id="priceFacebook"
+              value={form.prices.facebook}
+              onValueChange={(n) =>
+                setForm((prev) => ({
+                  ...prev,
+                  prices: { ...prev.prices, facebook: n },
+                }))
+              }
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <h4 className="text-sm font-semibold text-slate-700">Tồn kho và giá vốn</h4>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="mac">MAC (giá vốn, VND)</Label>
+            <CurrencyInput
+              id="mac"
+              value={form.mac}
+              onValueChange={(n) => setForm((prev) => ({ ...prev, mac: n }))}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="stock">Tồn kho (số lượng)</Label>
+            <Input
+              id="stock"
+              type="number"
+              min={0}
+              value={form.stock}
+              onChange={(e) =>
+                setForm((prev) => ({
+                  ...prev,
+                  stock: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                }))
+              }
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label>Trạng thái</Label>
+        <Select
+          value={form.status}
+          onValueChange={(v) => setForm((prev) => ({ ...prev, status: v as "active" | "inactive" }))}
+          items={[
+            { value: "active", label: "Đang bán" },
+            { value: "inactive", label: "Ngưng bán" },
+          ]}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="active">Đang bán</SelectItem>
+            <SelectItem value="inactive">Ngưng bán</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </>
+  );
+
+  return (
+    <Card>
+      <CardHeader className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CardTitle>Quản lý Hàng hóa</CardTitle>
+          <div className="flex items-center gap-2">
+            <Button type="button" onClick={openAdd}>
+              <Plus className="mr-2 h-4 w-4" /> Thêm sản phẩm
+            </Button>
+            <Dialog
+              open={dialogOpen}
+              onOpenChange={(o) => {
+                if (!o) closeDialog();
+              }}
+            >
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+              <DialogHeader>
+                <DialogTitle>
+                  {dialogMode === "add" ? "Thêm sản phẩm mới" : "Sửa sản phẩm"}
+                </DialogTitle>
+                <DialogDescription>
+                  {dialogMode === "add"
+                    ? "Nhập đầy đủ thông tin để khởi tạo hàng hóa và giá bán đa kênh."
+                    : "Cập nhật thông tin sản phẩm và đồng bộ lên hệ thống."}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-5">{formFields}</div>
+
+              <DialogFooter>
+                <Button variant="outline" type="button" onClick={closeDialog}>
+                  Hủy
+                </Button>
+                <Button type="button" onClick={submitProduct} disabled={saving}>
+                  {saving ? "Đang lưu..." : dialogMode === "add" ? "Lưu sản phẩm" : "Cập nhật"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+            </Dialog>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <SearchWithSuggestions
+            value={search}
+            onValueChange={setSearch}
+            suggestions={searchSuggestions}
+            onSelect={(p) => {
+              setSearch(p.name);
+            }}
+            placeholder="Tìm theo mã hoặc tên sản phẩm..."
+            emptyHint="Không có sản phẩm khớp."
+          />
+          <Select
+            value={statusFilter}
+            onValueChange={(v) => setStatusFilter(v as "all" | "active" | "inactive")}
+            items={[
+              { value: "all", label: "Tất cả" },
+              { value: "active", label: "Đang bán" },
+              { value: "inactive", label: "Ngưng bán" },
+            ]}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Trạng thái" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tất cả</SelectItem>
+              <SelectItem value="active">Đang bán</SelectItem>
+              <SelectItem value="inactive">Ngưng bán</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </CardHeader>
+
+      <CardContent>
+        <div className="max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Ảnh</TableHead>
+                <TableHead>Mã SP</TableHead>
+                <TableHead>Tên sản phẩm</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead>Đơn vị</TableHead>
+                <TableHead>Tồn kho</TableHead>
+                <TableHead>Giá vốn MAC</TableHead>
+                <TableHead>Giá bán đa kênh</TableHead>
+                <TableHead>Hành động</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredProducts.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>
+                    <div className="flex h-9 w-9 items-center justify-center rounded border bg-slate-50">
+                      <ImageIcon className="h-4 w-4 text-slate-500" />
+                    </div>
+                  </TableCell>
+                  <TableCell className="font-medium">{item.sku}</TableCell>
+                  <TableCell>{item.name}</TableCell>
+                  <TableCell>
+                    <Badge
+                      variant={item.trang_thai === "dang_ban" ? "default" : "secondary"}
+                      className={item.trang_thai === "dang_ban" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-700"}
+                    >
+                      {item.trang_thai === "dang_ban" ? "Đang bán" : "Ngừng bán"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="space-y-1">
+                      <p>{item.baseUnit}</p>
+                      {item.hasConversionUnit && (
+                        <p className="text-xs text-slate-500">
+                          1 {item.convertedUnitName} = {item.conversionRatio} {item.baseUnit}
+                        </p>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      className={
+                        item.stock > 10
+                          ? "bg-emerald-100 text-emerald-700"
+                          : item.stock < 5
+                            ? "bg-red-100 text-red-700"
+                            : "bg-orange-100 text-orange-700"
+                      }
+                    >
+                      {item.stock}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>{formatMoneyViWithUnit(item.mac)}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      <Badge variant="outline">CH: {formatMoneyViWithUnit(item.prices.store)}</Badge>
+                      <Badge variant="outline">Shopee: {formatMoneyViWithUnit(item.prices.shopee)}</Badge>
+                      <Badge variant="outline">Tiktok: {formatMoneyViWithUnit(item.prices.tiktok)}</Badge>
+                      <Badge variant="outline">Facebook: {formatMoneyViWithUnit(item.prices.facebook)}</Badge>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <Button size="sm" variant="outline" type="button" onClick={() => openEdit(item)}>
+                      <Pencil className="mr-1 h-3.5 w-3.5" />
+                      Sửa
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,0 +1,544 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Minus, Package2, Phone, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+
+import { CurrencyInput } from "@/components/currency-input";
+import { SearchWithSuggestions } from "@/components/search-with-suggestions";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { formatMoneyViWithUnit } from "@/lib/currency";
+import { UNIT_BASE_VI, UNIT_BOX_VI } from "@/lib/units";
+
+type ProductCategory = "all" | "power-tools" | "supplies" | "screws";
+type SaleUnit = "piece" | "box";
+
+type DbChannel = { id: number; ten_kenh: string; phan_tram_phi: number };
+type DbProduct = {
+  id: number;
+  sku: string;
+  name: string;
+  imageUrl: string | null;
+  baseUnit: string;
+  stock: number;
+  minStock: number;
+  conversion: { ten_don_vi: string; ty_le_quy_doi: number } | null;
+  prices: { id_kenh: number; gia_ban: number }[];
+};
+
+type CartItem = {
+  productId: number;
+  name: string;
+  quantity: number;
+  customPrice: number;
+  stock: number;
+  boxSize: number;
+  unit: SaleUnit;
+  baseUnit: string;
+};
+
+const categories: { key: ProductCategory; label: string }[] = [
+  { key: "all", label: "Tất cả" },
+  { key: "power-tools", label: "Dụng cụ điện" },
+  { key: "supplies", label: "Vật tư" },
+  { key: "screws", label: "Ốc vít" },
+];
+
+export default function PosPage() {
+  const [channels, setChannels] = useState<DbChannel[]>([]);
+  const [products, setProducts] = useState<DbProduct[]>([]);
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeCategory, setActiveCategory] = useState<ProductCategory>("all");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+
+  const [selectedChannelId, setSelectedChannelId] = useState<number | null>(null);
+  const [discount, setDiscount] = useState(0);
+  const [packagingFee, setPackagingFee] = useState(0);
+  const [amountPaid, setAmountPaid] = useState(0);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const channelLocked = cart.length > 0;
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const [chRes, prRes] = await Promise.all([
+        fetch("/api/channels", { cache: "no-store" }),
+        fetch("/api/pos/products", { cache: "no-store" }),
+      ]);
+      if (!cancelled && chRes.ok) {
+        const ch = (await chRes.json()) as DbChannel[];
+        setChannels(ch);
+        setSelectedChannelId((prev) => (prev === null && ch.length ? ch[0].id : prev));
+      }
+      if (!cancelled && prRes.ok) {
+        setProducts((await prRes.json()) as DbProduct[]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedChannel = useMemo(
+    () => channels.find((c) => c.id === selectedChannelId) ?? null,
+    [channels, selectedChannelId]
+  );
+
+  const channelSelectItems = useMemo(
+    () =>
+      channels.map((c) => ({
+        value: String(c.id),
+        label: `${c.ten_kenh} (Phí ${c.phan_tram_phi}%)`,
+      })),
+    [channels]
+  );
+
+  const saleUnitSelectItems = useMemo(
+    () => [
+      { value: "piece", label: UNIT_BASE_VI },
+      { value: "box", label: UNIT_BOX_VI },
+    ],
+    []
+  );
+
+  useEffect(() => {
+    if (!selectedChannelId || cart.length === 0) return;
+    setCart((prev) =>
+      prev.map((item) => {
+        const product = products.find((p) => p.id === item.productId);
+        if (!product) return item;
+        const nextPrice = Number(
+          product.prices.find((p) => p.id_kenh === selectedChannelId)?.gia_ban ?? 0
+        );
+        return { ...item, customPrice: nextPrice };
+      })
+    );
+  }, [selectedChannelId, products]); // reprice all cart lines when channel changes
+
+  const filteredProducts = useMemo(
+    () =>
+      products.filter((product) => {
+        const matchCategory = activeCategory === "all" ? true : true;
+        const matchKeyword = product.name.toLowerCase().includes(searchTerm.trim().toLowerCase());
+        return matchCategory && matchKeyword;
+      }),
+    [activeCategory, searchTerm, products]
+  );
+
+  const productSuggestions = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return [];
+    return products
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+      .map((p) => ({
+        key: String(p.id),
+        item: p,
+        label: p.name,
+        hint: `${p.sku} · Tồn ${p.stock}`,
+      }));
+  }, [products, searchTerm]);
+
+  const getUnitMultiplier = (item: CartItem) => (item.unit === "box" ? item.boxSize : 1);
+  const maxQuantity = (item: CartItem) =>
+    item.unit === "box" ? Math.max(1, Math.floor(item.stock / item.boxSize)) : item.stock;
+
+  const addToCart = (product: DbProduct) => {
+    setCart((prev) => {
+      const found = prev.find((item) => item.productId === product.id);
+      if (found) {
+        return prev.map((item) =>
+          item.productId === product.id
+            ? { ...item, quantity: Math.min(item.quantity + 1, maxQuantity(item)) }
+            : item
+        );
+      }
+
+      const boxSize = product.conversion ? Number(product.conversion.ty_le_quy_doi) : 1;
+      const priceForChannel =
+        selectedChannelId === null
+          ? 0
+          : product.prices.find((p) => p.id_kenh === selectedChannelId)?.gia_ban ?? 0;
+
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          quantity: 1,
+          customPrice: Number(priceForChannel) || 0,
+          stock: Number(product.stock) || 0,
+          boxSize: Number(boxSize) || 1,
+          unit: "piece",
+          baseUnit: UNIT_BASE_VI,
+        },
+      ];
+    });
+  };
+
+  const updateQuantity = (productId: number, nextQty: number) => {
+    setCart((prev) =>
+      prev
+        .map((item) => {
+          if (item.productId !== productId) return item;
+          const safeQty = Number.isFinite(nextQty) ? nextQty : 0;
+          const qty = Math.max(0, Math.min(safeQty, maxQuantity(item)));
+          return { ...item, quantity: qty };
+        })
+        .filter((item) => item.quantity > 0)
+    );
+  };
+
+  const updateCustomPrice = (productId: number, value: number) => {
+    setCart((prev) =>
+      prev.map((item) =>
+        item.productId === productId ? { ...item, customPrice: Math.max(0, value || 0) } : item
+      )
+    );
+  };
+
+  const updateUnit = (productId: number, unit: SaleUnit) => {
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.productId !== productId) return item;
+        const oldUnit = item.unit;
+        const updated = { ...item, unit };
+        // Adjust customPrice when switching units
+        // Ensure: Price = BasePrice × ConversionRate
+        // When switching to box: multiply by boxSize (conversion rate)
+        // When switching to piece: divide by boxSize (conversion rate)
+        if (oldUnit === "piece" && unit === "box") {
+          updated.customPrice = updated.customPrice * updated.boxSize;
+        } else if (oldUnit === "box" && unit === "piece") {
+          updated.customPrice = updated.customPrice / updated.boxSize;
+        }
+        return { ...updated, quantity: Math.min(updated.quantity, maxQuantity(updated)) };
+      })
+    );
+  };
+
+  const removeFromCart = (productId: number) => {
+    setCart((prev) => prev.filter((item) => item.productId !== productId));
+  };
+
+  const subtotal = useMemo(
+    () => cart.reduce((sum, item) => sum + item.customPrice * item.quantity, 0),
+    [cart]
+  );
+  const feePercent = selectedChannel?.phan_tram_phi ?? 0;
+  const platformFee = Math.round((subtotal * feePercent) / 100);
+  // Packaging fee is added to the total order value
+  // Customer pays: subtotal + packagingFee - discount - platformFee
+  const finalPayable = Math.max(subtotal + Number(packagingFee) - discount - platformFee, 0);
+
+  const handleSaveInvoice = () => {
+    if (!selectedChannelId) {
+      toast.error("Vui lòng chọn kênh bán.");
+      return;
+    }
+    if (cart.length === 0) {
+      toast.error("Giỏ hàng đang trống.");
+      return;
+    }
+    if (!customerName.trim() || !customerPhone.trim()) {
+      toast.error("Vui lòng nhập đầy đủ tên khách hàng và số điện thoại.");
+      return;
+    }
+
+    void (async () => {
+      const res = await fetch("/api/invoices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerName,
+          customerPhone,
+          channelId: selectedChannelId,
+          discount,
+          packagingFee: Number(packagingFee),
+          amountPaid,
+          items: cart.map((i) => ({
+            productId: i.productId,
+            unit: i.unit === "box" ? UNIT_BOX_VI : UNIT_BASE_VI,
+            quantity: i.quantity,
+            unitPrice: i.customPrice,
+          })),
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { message?: string } | null;
+        toast.error(data?.message || "Lưu hóa đơn thất bại.");
+        return;
+      }
+      const data = (await res.json()) as {
+        tong_thanh_toan: number;
+        loi_nhuan_rong: number;
+        id: number;
+        cong_no: number;
+        trang_thai: string;
+      };
+      toast.success(
+        `Hóa đơn đã lưu. Tổng thu: ${formatMoneyViWithUnit(data.tong_thanh_toan)}. ${
+          data.cong_no > 0 ? `Công nợ: ${formatMoneyViWithUnit(data.cong_no)}.` : "Đã thanh toán đủ."
+        } Lãi ròng: ${formatMoneyViWithUnit(data.loi_nhuan_rong)}.`
+      );
+      setCart([]);
+      setDiscount(0);
+      setPackagingFee(0);
+      setAmountPaid(0);
+    })();
+  };
+
+  return (
+    <div className="grid h-full grid-cols-1 gap-4 xl:grid-cols-12">
+      <Card className="xl:col-span-7">
+        <CardContent className="flex h-[calc(100vh-8.5rem)] flex-col gap-4 p-4">
+          <div className="space-y-3">
+            <SearchWithSuggestions
+              value={searchTerm}
+              onValueChange={setSearchTerm}
+              suggestions={productSuggestions}
+              onSelect={(p) => {
+                addToCart(p);
+                setSearchTerm("");
+              }}
+              placeholder="Tìm sản phẩm theo tên hoặc SKU..."
+              inputClassName="h-11"
+              emptyHint="Không có sản phẩm khớp."
+            />
+            <div className="flex flex-wrap gap-2">
+              {categories.map((cat) => (
+                <Button
+                  key={cat.key}
+                  variant={activeCategory === cat.key ? "default" : "outline"}
+                  onClick={() => setActiveCategory(cat.key)}
+                >
+                  {cat.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <ScrollArea className="min-h-0 flex-1 rounded-md border bg-white p-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
+              {filteredProducts.map((product) => (
+                <button key={product.id} onClick={() => addToCart(product)} className="text-left">
+                  <Card className="transition hover:border-orange-300 hover:shadow-sm">
+                    <CardContent className="space-y-3 p-4">
+                      <div className="h-24 rounded-md border border-dashed bg-slate-50" />
+                      <p className="line-clamp-2 min-h-10 font-semibold">{product.name}</p>
+                      <p className="text-lg font-bold text-emerald-600">
+                        {formatMoneyViWithUnit(
+                          selectedChannelId
+                            ? product.prices.find((p) => p.id_kenh === selectedChannelId)?.gia_ban ?? 0
+                            : 0
+                        )}
+                      </p>
+                      <Badge
+                        className={
+                          product.stock > 10
+                            ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
+                            : product.stock > 2
+                              ? "bg-orange-100 text-orange-700 hover:bg-orange-100"
+                              : "bg-red-100 text-red-700 hover:bg-red-100"
+                        }
+                      >
+                        Tồn kho: {product.stock} {UNIT_BASE_VI}
+                      </Badge>
+                    </CardContent>
+                  </Card>
+                </button>
+              ))}
+            </div>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+
+      <Card className="xl:col-span-5">
+        <CardContent className="flex h-[calc(100vh-8.5rem)] flex-col p-4">
+          <div className="space-y-3">
+            <CardTitle className="text-lg">Giỏ hàng / Thanh toán</CardTitle>
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <Input
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Tên khách hàng"
+                className="h-10"
+              />
+              <div className="relative">
+                <Phone className="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+                <Input
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="SĐT khách hàng"
+                  className="h-10 pl-9"
+                />
+              </div>
+            </div>
+            <Select
+              value={selectedChannelId ? String(selectedChannelId) : ""}
+              onValueChange={(v) => {
+                if (!channelLocked && v) setSelectedChannelId(Number(v));
+              }}
+              items={channelSelectItems}
+            >
+              <SelectTrigger className="h-10 w-full min-w-0" disabled={channelLocked}>
+                <SelectValue placeholder={selectedChannel?.ten_kenh ?? "Chọn kênh bán"} />
+              </SelectTrigger>
+              <SelectContent>
+                {channels.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.ten_kenh} (Phí {c.phan_tram_phi}%)
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {channelLocked && (
+              <p className="text-xs text-amber-700">
+                Kênh bán đã khóa vì giỏ hàng đã có sản phẩm (mỗi đơn chỉ dùng 1 kênh).
+              </p>
+            )}
+          </div>
+
+          <div className="mt-4 min-h-0 flex-1 rounded-md border">
+            <ScrollArea className="h-full">
+              <div className="space-y-2 p-3">
+                {cart.length === 0 && (
+                  <div className="flex h-28 flex-col items-center justify-center gap-2 text-sm text-slate-500">
+                    <Package2 className="h-5 w-5" />
+                    Chưa có sản phẩm trong giỏ.
+                  </div>
+                )}
+                {cart.map((item) => (
+                  <Card key={item.productId}>
+                    <CardContent className="p-2">
+                      <div className="grid grid-cols-12 items-center gap-2">
+                        <p className="col-span-4 truncate text-sm font-semibold">{item.name}</p>
+                        <Select
+                          value={item.unit}
+                          onValueChange={(v) => v && updateUnit(item.productId, v as SaleUnit)}
+                          items={saleUnitSelectItems}
+                        >
+                          <SelectTrigger className="col-span-2 h-9">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="piece">{UNIT_BASE_VI}</SelectItem>
+                            <SelectItem value="box">{UNIT_BOX_VI}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <CurrencyInput
+                          value={item.customPrice}
+                          onValueChange={(n) => updateCustomPrice(item.productId, n)}
+                          className="col-span-2 h-9"
+                        />
+                        <div className="col-span-3 flex flex-wrap items-center gap-1">
+                          <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => updateQuantity(item.productId, item.quantity - 1)}>
+                            <Minus className="h-4 w-4" />
+                          </Button>
+                          <Input
+                            type="number"
+                            value={item.quantity}
+                            onChange={(e) => updateQuantity(item.productId, Number(e.target.value))}
+                            className="h-8 w-14 text-center"
+                          />
+                          <span className="text-muted-foreground min-w-[2.25rem] text-xs font-semibold">
+                            {item.unit === "box" ? UNIT_BOX_VI : UNIT_BASE_VI}
+                          </span>
+                          <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => updateQuantity(item.productId, item.quantity + 1)}>
+                            <Plus className="h-4 w-4" />
+                          </Button>
+                        </div>
+                        <div className="col-span-1 flex justify-end">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                            onClick={() => removeFromCart(item.productId)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Đơn giá áp dụng:{" "}
+                        {formatMoneyViWithUnit(item.customPrice)}
+                        {item.unit === "box" ? ` (×${item.boxSize} ${UNIT_BASE_VI}/${UNIT_BOX_VI})` : ""}
+                      </p>
+                      <p className="mt-1 text-right text-xs font-semibold text-slate-600">
+                        Thành tiền:{" "}
+                        {formatMoneyViWithUnit(item.customPrice * item.quantity)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </ScrollArea>
+          </div>
+
+          <Card className="mt-4">
+            <CardContent className="space-y-3 p-3">
+              <div className="flex justify-between text-sm">
+                <span>Tổng tiền hàng</span>
+                <span className="font-semibold">{formatMoneyViWithUnit(subtotal)}</span>
+              </div>
+              <div className="space-y-1">
+                <span className="text-sm">Phí hộp (VND)</span>
+                <CurrencyInput value={packagingFee} onValueChange={setPackagingFee} />
+              </div>
+              <div className="space-y-1">
+                <span className="text-sm">Giảm giá (VND)</span>
+                <CurrencyInput value={discount} onValueChange={setDiscount} />
+              </div>
+              <div className="space-y-1">
+                <span className="text-sm">Khách trả trước (VND)</span>
+                <CurrencyInput value={amountPaid} onValueChange={(n) => setAmountPaid(Math.max(0, n))} />
+              </div>
+              <div className="flex justify-between text-sm">
+                <span>Phí sàn ({feePercent}%)</span>
+                <span className="font-semibold text-amber-600">{formatMoneyViWithUnit(platformFee)}</span>
+              </div>
+              <div className="flex justify-between border-t pt-2">
+                <span className="font-semibold">Khách cần trả</span>
+                <span className="text-2xl font-extrabold text-orange-600">
+                  {formatMoneyViWithUnit(finalPayable)}
+                </span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span>Trạng thái thanh toán</span>
+                <span className={amountPaid >= finalPayable ? "font-semibold text-emerald-700" : "font-semibold text-red-700"}>
+                  {amountPaid >= finalPayable
+                    ? "Đã thanh toán"
+                    : `Còn nợ: ${formatMoneyViWithUnit(Math.max(finalPayable - amountPaid, 0))}`}
+                </span>
+              </div>
+              <Button
+                size="lg"
+                className="h-14 w-full text-base font-bold"
+                onClick={handleSaveInvoice}
+              >
+                LƯU & IN HÓA ĐƠN
+              </Button>
+            </CardContent>
+          </Card>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

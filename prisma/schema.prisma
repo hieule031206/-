@@ -1,0 +1,171 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum PartnerType {
+  CUSTOMER
+  SUPPLIER
+}
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SalesChannel {
+  STORE
+  SHOPEE
+  TIKTOK
+  FACEBOOK
+}
+
+enum StockLedgerType {
+  IN
+  OUT
+  CANCEL
+}
+
+model Product {
+  id                String       @id @default(cuid())
+  imageUrl          String       @default("")
+  sku               String       @unique
+  name              String
+  baseUnit          String       @default("Cái")
+  hasConversionUnit Boolean      @default(false)
+  convertedUnitName String       @default("")
+  conversionRatio   Int          @default(1)
+  stock             Int          @default(0)
+  mac               Int          @default(0)
+
+  priceStore        Int          @default(0)
+  priceShopee       Int          @default(0)
+  priceTiktok       Int          @default(0)
+  priceFacebook     Int          @default(0)
+
+  status            RecordStatus @default(ACTIVE)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  orderItems        OrderItem[]
+  purchaseItems     PurchaseOrderItem[]
+  stockLedgers      StockLedger[]
+
+  @@index([name])
+}
+
+model Partner {
+  id         String      @id @default(cuid())
+  type       PartnerType
+  name       String
+  phone      String      @default("")
+  address    String      @default("")
+
+  ordersCount Int        @default(0)
+  totalAmount Int        @default(0)
+
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  salesOrders SalesOrder[]
+  purchaseOrders PurchaseOrder[]
+
+  @@index([type])
+  @@index([name])
+}
+
+model SalesOrder {
+  id           String       @id @default(cuid())
+  orderCode    String       @unique
+  channel      SalesChannel @default(STORE)
+
+  customerId   String?
+  customer     Partner?     @relation(fields: [customerId], references: [id])
+
+  customerName String       @default("")
+  customerPhone String      @default("")
+
+  subtotal     Int          @default(0)
+  discount     Int          @default(0)
+  platformFee  Int          @default(0)
+  total        Int          @default(0)
+  status       String       @default("Thành công")
+
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  items        OrderItem[]
+  ledgers      StockLedger[]
+}
+
+model OrderItem {
+  id          String     @id @default(cuid())
+  orderId     String
+  order       SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  productId   String
+  product     Product    @relation(fields: [productId], references: [id])
+
+  unit        String     @default("Cái")
+  quantity    Int        @default(1)
+  unitPrice   Int        @default(0)
+  lineTotal   Int        @default(0)
+}
+
+model PurchaseOrder {
+  id           String     @id @default(cuid())
+  poCode       String     @unique
+
+  supplierId   String?
+  supplier     Partner?   @relation(fields: [supplierId], references: [id])
+
+  subtotal     Int        @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  items        PurchaseOrderItem[]
+  ledgers      StockLedger[]
+}
+
+model PurchaseOrderItem {
+  id          String        @id @default(cuid())
+  purchaseOrderId String
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  productId   String
+  product     Product       @relation(fields: [productId], references: [id])
+
+  baseUnit    String        @default("Cái")
+  quantity    Int           @default(1)
+  importPrice Int           @default(0)
+  lineTotal   Int           @default(0)
+}
+
+model StockLedger {
+  id          String         @id @default(cuid())
+  type        StockLedgerType
+  quantity    Int
+
+  productId   String
+  product     Product        @relation(fields: [productId], references: [id])
+
+  salesOrderId String?
+  salesOrder   SalesOrder?   @relation(fields: [salesOrderId], references: [id])
+
+  purchaseOrderId String?
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+
+  refCode     String         @default("")
+  createdAt   DateTime       @default(now())
+
+  @@index([createdAt])
+}
