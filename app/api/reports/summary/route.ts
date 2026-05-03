@@ -50,9 +50,39 @@ export async function GET(req: Request) {
   const packagingFees = success.reduce((s, i) => s + Number(i.phi_hop ?? 0), 0);
   const netProfitFromDB = success.reduce((s, i) => s + Number(i.loi_nhuan_rong ?? 0), 0);
 
-  // Gross profit: (Revenue - COGS) = loi_nhuan_rong + platformFees + packagingFees
-  // loi_nhuan_rong = (Revenue - COGS) - platformFees - packagingFees
-  const grossProfit = netProfitFromDB + platformFees + packagingFees;
+  // Fetch current channel rates for fallback
+  const { data: channels, error: chErr } = await sb
+    .from("kenh_ban_hang")
+    .select("id, phan_tram_phi")
+    .eq("tai_khoan_id", session.accountId);
+  if (chErr) return NextResponse.json({ message: chErr.message }, { status: 500 });
+
+  const channelRateById = new Map<number, number>(
+    (channels ?? []).map((ch) => [Number(ch.id), Number(ch.phan_tram_phi ?? 0)])
+  );
+
+  // Gross profit calculation: (Revenue - COGS)
+  // loi_nhuan_rong is stored as: (Revenue - COGS) - phiSan - phiHop
+  // So to get gross profit, we need to add back the fees that were deducted
+  // IMPORTANT: We must use the fees that were ACTUALLY deducted when loi_nhuan_rong was calculated
+  // The fees deducted were based on the channel rate at order time, not the stored phi_san value
+  // Recalculate the fees that were actually deducted from profit
+  // For each invoice, calculate: (tienHang + phiHop - giamGia) * channelRate / 100
+  // This matches the calculation in invoice creation (line 130 in invoices/route.ts)
+  const feesDeductedFromProfit = success.reduce((s, i) => {
+    const savedRate = i.phi_san_thuc_te !== null && i.phi_san_thuc_te !== undefined 
+      ? Number(i.phi_san_thuc_te) 
+      : (channelRateById.get(Number(i.id_kenh)) ?? 0);
+    // Reconstruct the base amount before fee deduction
+    // tong_thanh_toan = tienHang + phiHop - giamGia - phiSan
+    // So tienHang + phiHop - giamGia = tong_thanh_toan + phiSan
+    const baseForFeeCalc = Number(i.tong_thanh_toan) + Number(i.phi_san ?? 0);
+    const feeDeducted = Math.round((baseForFeeCalc * savedRate) / 100);
+    return s + feeDeducted + Number(i.phi_hop ?? 0);
+  }, 0);
+
+  // Gross profit = loi_nhuan_rong + fees that were deducted
+  const grossProfit = netProfitFromDB + feesDeductedFromProfit;
 
   const { data: taxSettings, error: taxErr } = await sb
     .from("cai_dat_he_thong")
@@ -133,17 +163,6 @@ export async function GET(req: Request) {
 
   // For net profit calculation, we need to recalculate platformFees using the saved rate (phi_san_thuc_te)
   // to ensure historical data is protected when channel fees change
-  // Fetch current channel rates for fallback
-  const { data: channels, error: chErr } = await sb
-    .from("kenh_ban_hang")
-    .select("id, phan_tram_phi")
-    .eq("tai_khoan_id", session.accountId);
-  if (chErr) return NextResponse.json({ message: chErr.message }, { status: 500 });
-
-  const channelRateById = new Map<number, number>(
-    (channels ?? []).map((ch) => [Number(ch.id), Number(ch.phan_tram_phi ?? 0)])
-  );
-
   // Recalculate platform fees using saved rate (phi_san_thuc_te) if available, otherwise use current rate
   const historicalPlatformFees = success.reduce((s, i) => {
     const savedRate = i.phi_san_thuc_te !== null && i.phi_san_thuc_te !== undefined 

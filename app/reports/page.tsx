@@ -244,7 +244,7 @@ export default function ReportsPage() {
         </Card>
         <Card className="border-blue-200 bg-blue-50/60">
           <CardContent className="p-3">
-            <p className="text-sm text-blue-900">Lợi nhuận ròng</p>
+            <p className="text-sm text-blue-900">Lãi Thực</p>
             <p className="text-xl font-bold text-blue-700">{formatMoneyViWithUnit(summary.netProfit)}</p>
           </CardContent>
         </Card>

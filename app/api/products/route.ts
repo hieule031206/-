@@ -309,7 +309,7 @@ export async function POST(req: Request) {
       },
       status: payload.status === "INACTIVE" ? "inactive" : "active",
       trang_thai: payload.status === "INACTIVE" ? "ngung_ban" : "dang_ban",
-      tags: tagsByProduct.get(productId) ?? [],
+      tags: tags,
       tagIds,
     },
     { status: 201 }
