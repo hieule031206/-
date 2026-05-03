@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { getSession } from "@/lib/auth/session";
 
 export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const sb = supabaseAdmin();
 
   try {
@@ -9,11 +13,13 @@ export async function GET() {
       sb
         .from("hoa_don_ban")
         .select("id, ngay_tao, trang_thai, tong_thanh_toan, id_khach_hang, khach_hang(ten_khach_hang)")
+        .eq("tai_khoan_id", session.accountId)
         .order("ngay_tao", { ascending: false })
         .limit(100),
       sb
         .from("phieu_nhap")
         .select("id, ngay_tao, trang_thai, tong_tien, id_nha_cung_cap, nha_cung_cap(ten_nha_cung_cap)")
+        .eq("tai_khoan_id", session.accountId)
         .order("ngay_tao", { ascending: false })
         .limit(100),
     ]);

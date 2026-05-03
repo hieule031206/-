@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { getSession } from "@/lib/auth/session";
 
 const CreatePoSchema = z.object({
   supplierId: z.number().int(),
@@ -18,10 +19,14 @@ const CreatePoSchema = z.object({
 });
 
 export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from("phieu_nhap")
     .select("id, id_nha_cung_cap, tong_tien, so_tien_da_thanh_toan, trang_thai, ngay_tao")
+    .eq("tai_khoan_id", session.accountId)
     .order("ngay_tao", { ascending: false })
     .limit(100);
   if (error) return NextResponse.json({ message: error.message }, { status: 500 });
@@ -29,6 +34,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const body = await req.json().catch(() => null);
   const parsed = CreatePoSchema.safeParse(body);
   if (!parsed.success) {
@@ -43,6 +51,7 @@ export async function POST(req: Request) {
     .from("nha_cung_cap")
     .select("id")
     .eq("id", payload.supplierId)
+    .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
   if (supErr || !supplier) {
     return NextResponse.json({ message: "Nhà cung cấp không hợp lệ." }, { status: 400 });
@@ -52,13 +61,15 @@ export async function POST(req: Request) {
   const { data: products, error: prodErr } = await sb
     .from("san_pham")
     .select("id, gia_von_binh_quan")
-    .in("id", productIds);
+    .in("id", productIds)
+    .eq("tai_khoan_id", session.accountId);
   if (prodErr) return NextResponse.json({ message: prodErr.message }, { status: 500 });
 
   const { data: stocks, error: stErr } = await sb
     .from("ton_kho")
     .select("id_san_pham, so_luong")
-    .in("id_san_pham", productIds);
+    .in("id_san_pham", productIds)
+    .eq("tai_khoan_id", session.accountId);
   if (stErr) return NextResponse.json({ message: stErr.message }, { status: 500 });
 
   const tongTien = payload.items.reduce((sum, i) => sum + i.importQty * i.importPrice, 0);
@@ -73,6 +84,7 @@ export async function POST(req: Request) {
       tong_tien: tongTien,
       so_tien_da_thanh_toan: soTienDaThanhToan,
       trang_thai: trangThai,
+      tai_khoan_id: session.accountId,
     })
     .select("id")
     .single();
@@ -95,13 +107,15 @@ export async function POST(req: Request) {
       id_san_pham: item.productId,
       so_luong: item.importQty,
       gia_nhap: item.importPrice,
+      tai_khoan_id: session.accountId,
     });
     if (dtErr) return NextResponse.json({ message: dtErr.message }, { status: 500 });
 
     const { error: spErr } = await sb
       .from("san_pham")
       .update({ gia_von_binh_quan: newMac })
-      .eq("id", item.productId);
+      .eq("id", item.productId)
+      .eq("tai_khoan_id", session.accountId);
     if (spErr) return NextResponse.json({ message: spErr.message }, { status: 500 });
 
     const nextStock = oldStock + item.importQty;
@@ -109,6 +123,7 @@ export async function POST(req: Request) {
       id_san_pham: item.productId,
       so_luong: nextStock,
       ton_toi_thieu: 5,
+      tai_khoan_id: session.accountId,
     });
     if (upStockErr) return NextResponse.json({ message: upStockErr.message }, { status: 500 });
 
@@ -117,6 +132,7 @@ export async function POST(req: Request) {
       loai_bien_dong: "nhap",
       so_luong: item.importQty,
       id_tham_chieu: po.id,
+      tai_khoan_id: session.accountId,
     });
     if (ledErr) return NextResponse.json({ message: ledErr.message }, { status: 500 });
   }

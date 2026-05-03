@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { getSession } from "@/lib/auth/session";
 import { UNIT_BASE_VI, UNIT_BOX_VI } from "@/lib/units";
 
 const UpdateProductSchema = z.object({
@@ -26,6 +27,9 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const { id } = await params;
   const productId = Number(id);
   if (!Number.isFinite(productId)) {
@@ -46,6 +50,7 @@ export async function PATCH(
     .from("san_pham")
     .select("id, ma_sp")
     .eq("id", productId)
+    .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
   if (curErr || !current) {
     return NextResponse.json({ message: "Không tìm thấy sản phẩm." }, { status: 404 });
@@ -56,6 +61,7 @@ export async function PATCH(
       .from("san_pham")
       .select("id")
       .eq("ma_sp", payload.sku)
+      .eq("tai_khoan_id", session.accountId)
       .maybeSingle();
     if (dupErr) return NextResponse.json({ message: dupErr.message }, { status: 500 });
     if (other && Number(other.id) !== productId) {
@@ -76,7 +82,8 @@ export async function PATCH(
       gia_von_binh_quan: payload.mac,
       trang_thai: payload.status === "INACTIVE" ? "ngung_ban" : "dang_ban",
     })
-    .eq("id", productId);
+    .eq("id", productId)
+    .eq("tai_khoan_id", session.accountId);
   if (upErr) {
     const code = (upErr as { code?: string }).code;
     if (code === "23505") {
@@ -92,6 +99,7 @@ export async function PATCH(
     id_san_pham: productId,
     so_luong: payload.stock,
     ton_toi_thieu: 5,
+    tai_khoan_id: session.accountId,
   });
   if (stockErr) return NextResponse.json({ message: stockErr.message }, { status: 500 });
 
@@ -101,16 +109,17 @@ export async function PATCH(
         id_san_pham: productId,
         ten_don_vi: UNIT_BOX_VI,
         ty_le_quy_doi: payload.conversionRatio,
+        tai_khoan_id: session.accountId,
       },
       { onConflict: "id_san_pham" }
     );
     if (convErr) return NextResponse.json({ message: convErr.message }, { status: 500 });
   } else {
-    const { error: delConvErr } = await sb.from("quy_doi_don_vi").delete().eq("id_san_pham", productId);
+    const { error: delConvErr } = await sb.from("quy_doi_don_vi").delete().eq("id_san_pham", productId).eq("tai_khoan_id", session.accountId);
     if (delConvErr) return NextResponse.json({ message: delConvErr.message }, { status: 500 });
   }
 
-  const { data: channels, error: chErr } = await sb.from("kenh_ban_hang").select("id, ten_kenh");
+  const { data: channels, error: chErr } = await sb.from("kenh_ban_hang").select("id, ten_kenh").eq("tai_khoan_id", session.accountId);
   if (chErr) return NextResponse.json({ message: chErr.message }, { status: 500 });
 
   const channelPriceByName = new Map<string, number>([
@@ -135,6 +144,7 @@ export async function PATCH(
         id_san_pham: productId,
         id_kenh: channel.id,
         gia_ban: price,
+        tai_khoan_id: session.accountId,
       },
       { onConflict: "id_san_pham,id_kenh" }
     );
@@ -145,13 +155,15 @@ export async function PATCH(
   const { error: deleteTagErr } = await sb
     .from("san_pham_tags")
     .delete()
-    .eq("id_san_pham", productId);
+    .eq("id_san_pham", productId)
+    .eq("tai_khoan_id", session.accountId);
   if (deleteTagErr) return NextResponse.json({ message: deleteTagErr.message }, { status: 500 });
 
   if (tagIds.length > 0) {
     const tagRelations = tagIds.map((tagId) => ({
       id_san_pham: productId,
       id_tag: tagId,
+      tai_khoan_id: session.accountId,
     }));
     const { error: insertTagErr } = await sb
       .from("san_pham_tags")
@@ -163,7 +175,8 @@ export async function PATCH(
   const { data: productTags, error: tagFetchErr } = await sb
     .from("san_pham_tags")
     .select("id_tag, tags!inner(id, ten_tag)")
-    .eq("id_san_pham", productId);
+    .eq("id_san_pham", productId)
+    .eq("tai_khoan_id", session.accountId);
   if (tagFetchErr) return NextResponse.json({ message: tagFetchErr.message }, { status: 500 });
 
   const tags = (productTags ?? []).map((pt) => {

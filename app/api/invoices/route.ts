@@ -25,10 +25,14 @@ const CreateInvoiceSchema = z.object({
 });
 
 export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from("hoa_don_ban")
     .select("id, ngay_tao, trang_thai, tien_hang, giam_gia, phi_san, phi_san_thuc_te, phi_hop, tong_thanh_toan, loi_nhuan_rong, so_tien_da_thanh_toan, id_kenh, id_khach_hang, id_nguoi_tao, khach_hang:khach_hang(ten_khach_hang), kenh:kenh_ban_hang(ten_kenh)")
+    .eq("tai_khoan_id", session.accountId)
     .order("ngay_tao", { ascending: false })
     .limit(100);
 
@@ -54,6 +58,7 @@ export async function POST(req: Request) {
     .from("kenh_ban_hang")
     .select("id, phan_tram_phi")
     .eq("id", payload.channelId)
+    .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
   if (chErr || !channel) {
     return NextResponse.json({ message: "Kênh bán không hợp lệ." }, { status: 400 });
@@ -64,13 +69,15 @@ export async function POST(req: Request) {
   const { data: products, error: prodErr } = await sb
     .from("san_pham")
     .select("id, gia_von_binh_quan")
-    .in("id", productIds);
+    .in("id", productIds)
+    .eq("tai_khoan_id", session.accountId);
   if (prodErr) return NextResponse.json({ message: prodErr.message }, { status: 500 });
 
   const { data: stocks, error: stockErr } = await sb
     .from("ton_kho")
     .select("id_san_pham, so_luong")
-    .in("id_san_pham", productIds);
+    .in("id_san_pham", productIds)
+    .eq("tai_khoan_id", session.accountId);
   if (stockErr) return NextResponse.json({ message: stockErr.message }, { status: 500 });
 
   // Calculate totals and validate stock
@@ -87,6 +94,7 @@ export async function POST(req: Request) {
       .from("quy_doi_don_vi")
       .select("ty_le_quy_doi")
       .eq("id_san_pham", i.productId)
+      .eq("tai_khoan_id", session.accountId)
       .maybeSingle();
     const multiplier = Number(conversion?.ty_le_quy_doi ?? 1);
 
@@ -135,6 +143,7 @@ export async function POST(req: Request) {
     .from("khach_hang")
     .select("id")
     .eq("so_dien_thoai", phone)
+    .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
   if (existing?.id) {
     customerId = existing.id;
@@ -145,6 +154,7 @@ export async function POST(req: Request) {
         so_dien_thoai: phone,
         ten_khach_hang: payload.customerName.trim(),
         dia_chi: null,
+        tai_khoan_id: session.accountId,
       })
       .select("id")
       .single();
@@ -172,6 +182,7 @@ export async function POST(req: Request) {
       loi_nhuan_rong: loiNhuanRong,
       so_tien_da_thanh_toan: amountPaid,
       id_nguoi_tao: session.accountId,
+      tai_khoan_id: session.accountId,
     })
     .select("id")
     .single();
@@ -189,6 +200,7 @@ export async function POST(req: Request) {
       so_luong: d.so_luong,
       gia_ban: d.gia_ban,
       gia_von_luc_ban: d.gia_von_luc_ban,
+      tai_khoan_id: session.accountId,
     }))
   );
   if (detailErr) return NextResponse.json({ message: detailErr.message }, { status: 500 });
@@ -199,6 +211,7 @@ export async function POST(req: Request) {
       .from("ton_kho")
       .select("so_luong")
       .eq("id_san_pham", d.id_san_pham)
+      .eq("tai_khoan_id", session.accountId)
       .maybeSingle();
     if (stErr || !currentStock) return NextResponse.json({ message: "Không đọc được tồn kho." }, { status: 500 });
 
@@ -206,7 +219,8 @@ export async function POST(req: Request) {
     const { error: upErr } = await sb
       .from("ton_kho")
       .update({ so_luong: nextStock })
-      .eq("id_san_pham", d.id_san_pham);
+      .eq("id_san_pham", d.id_san_pham)
+      .eq("tai_khoan_id", session.accountId);
     if (upErr) return NextResponse.json({ message: upErr.message }, { status: 500 });
 
     const { error: ledErr } = await sb.from("lich_su_kho").insert({
@@ -214,6 +228,7 @@ export async function POST(req: Request) {
       loai_bien_dong: "xuat",
       so_luong: d.qtyInBase,
       id_tham_chieu: invoice.id,
+      tai_khoan_id: session.accountId,
     });
     if (ledErr) return NextResponse.json({ message: ledErr.message }, { status: 500 });
   }

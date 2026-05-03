@@ -193,7 +193,8 @@ export default function PosPage() {
       products.filter((product) => {
         const matchKeyword = product.name.toLowerCase().includes(searchTerm.trim().toLowerCase());
         const matchTag = activeTagId === null || product.tags?.some((t) => t.id === activeTagId);
-        return matchKeyword && matchTag;
+        const matchStatus = product.status !== "ngung_ban"; // Hide products with 'ngung_ban' status
+        return matchKeyword && matchTag && matchStatus;
       }),
     [searchTerm, activeTagId, products]
   );
@@ -204,8 +205,8 @@ export default function PosPage() {
     return products
       .filter(
         (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
+          (p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)) &&
+          p.status !== "ngung_ban" // Also hide inactive products from suggestions
       )
       .slice(0, 8)
       .map((p) => ({
@@ -255,14 +256,12 @@ export default function PosPage() {
 
   const updateQuantity = (productId: number, nextQty: number) => {
     setCart((prev) =>
-      prev
-        .map((item) => {
-          if (item.productId !== productId) return item;
-          const safeQty = Number.isFinite(nextQty) ? nextQty : 0;
-          const qty = Math.max(0, Math.min(safeQty, maxQuantity(item)));
-          return { ...item, quantity: qty };
-        })
-        .filter((item) => item.quantity > 0)
+      prev.map((item) => {
+        if (item.productId !== productId) return item;
+        const safeQty = Number.isFinite(nextQty) ? nextQty : 0;
+        const qty = Math.max(0, Math.min(safeQty, maxQuantity(item)));
+        return { ...item, quantity: qty };
+      })
     );
   };
 
@@ -547,7 +546,7 @@ export default function PosPage() {
                             type="number"
                             value={item.quantity}
                             onChange={(e) => updateQuantity(item.productId, Number(e.target.value))}
-                            className="h-8 w-14 text-center"
+                            className="h-8 w-20 text-center"
                           />
                           <span className="text-muted-foreground min-w-[2.25rem] text-xs font-semibold">
                             {item.unit === "box" ? UNIT_BOX_VI : UNIT_BASE_VI}
@@ -588,11 +587,6 @@ export default function PosPage() {
               <div className="flex justify-between text-sm">
                 <span>Tổng tiền hàng</span>
                 <span className="font-semibold">{formatMoneyViWithUnit(subtotal)}</span>
-              </div>
-              <div className="space-y-1">
-                <span className="text-sm">Phí hộp (VND)</span>
-                <CurrencyInput value={packagingFee} onValueChange={setPackagingFee} />
-                <p className="text-xs text-slate-500">Phí hộp cho đơn hàng này</p>
               </div>
               <div className="space-y-1">
                 <span className="text-sm">Giảm giá (VND)</span>

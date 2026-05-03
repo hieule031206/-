@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { getSession } from "@/lib/auth/session";
 
 const CreatePartnerSchema = z.object({
   type: z.enum(["CUSTOMER", "SUPPLIER"]),
@@ -11,20 +12,24 @@ const CreatePartnerSchema = z.object({
 });
 
 export async function GET(req: Request) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const url = new URL(req.url);
   const type = url.searchParams.get("type"); // CUSTOMER | SUPPLIER | null
   const debtOnly = url.searchParams.get("debtOnly") === "1";
   const sb = supabaseAdmin();
 
   if (type === "SUPPLIER") {
-    const { data, error } = await sb.from("nha_cung_cap").select("*").order("id", { ascending: false });
+    const { data, error } = await sb.from("nha_cung_cap").select("*").eq("tai_khoan_id", session.accountId).order("id", { ascending: false });
     if (error) return NextResponse.json({ message: error.message }, { status: 500 });
 
     const supplierIds = (data ?? []).map((row: any) => Number(row.id));
     const { data: purchaseOrders, error: poErr } = await sb
       .from("phieu_nhap")
       .select("id, id_nha_cung_cap, tong_tien, so_tien_da_thanh_toan")
-      .in("id_nha_cung_cap", supplierIds.length > 0 ? supplierIds : [-1]);
+      .in("id_nha_cung_cap", supplierIds.length > 0 ? supplierIds : [-1])
+      .eq("tai_khoan_id", session.accountId);
     if (poErr) return NextResponse.json({ message: poErr.message }, { status: 500 });
 
     return NextResponse.json(
@@ -48,14 +53,15 @@ export async function GET(req: Request) {
     );
   }
 
-  const { data: customers, error: cusErr } = await sb.from("khach_hang").select("*").order("id", { ascending: false });
+  const { data: customers, error: cusErr } = await sb.from("khach_hang").select("*").eq("tai_khoan_id", session.accountId).order("id", { ascending: false });
   if (cusErr) return NextResponse.json({ message: cusErr.message }, { status: 500 });
 
   const customerIds = (customers ?? []).map((c: any) => Number(c.id));
   const { data: invoices, error: invErr } = await sb
     .from("hoa_don_ban")
     .select("id, id_khach_hang, tong_thanh_toan, so_tien_da_thanh_toan, trang_thai")
-    .in("id_khach_hang", customerIds.length > 0 ? customerIds : [-1]);
+    .in("id_khach_hang", customerIds.length > 0 ? customerIds : [-1])
+    .eq("tai_khoan_id", session.accountId);
   if (invErr) return NextResponse.json({ message: invErr.message }, { status: 500 });
 
   const mapped = (customers ?? []).map((row: any) => {
@@ -80,6 +86,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const body = await req.json().catch(() => null);
   const parsed = CreatePartnerSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ message: "Dữ liệu đối tác không hợp lệ." }, { status: 400 });
@@ -94,6 +103,7 @@ export async function POST(req: Request) {
         ten_nha_cung_cap: payload.name,
         so_dien_thoai: payload.phone,
         dia_chi: payload.address || null,
+        tai_khoan_id: session.accountId,
       } as any)
       .select("id")
       .single();
@@ -111,6 +121,7 @@ export async function POST(req: Request) {
         ten: payload.name,
         dien_thoai: payload.phone,
         dia_chi: payload.address || null,
+        tai_khoan_id: session.accountId,
       } as any)
       .select("id")
       .single();
@@ -127,6 +138,7 @@ export async function POST(req: Request) {
       ten_khach_hang: payload.name,
       so_dien_thoai: payload.phone,
       dia_chi: payload.address || null,
+      tai_khoan_id: session.accountId,
     })
     .select("id")
     .single();

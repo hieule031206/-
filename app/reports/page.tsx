@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, DatabaseZap } from "lucide-react";
+import { AlertTriangle, DatabaseZap, Download, Calendar } from "lucide-react";
 import { toast } from "sonner";
 import { formatMoneyViWithUnit } from "@/lib/currency";
 
@@ -22,6 +22,8 @@ import { CurrencyInput } from "@/components/currency-input";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { TimeFilter } from "@/components/time-filter";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -89,6 +91,9 @@ export default function ReportsPage() {
   const [channels, setChannels] = useState<SalesChannel[]>([]);
   const [editingChannelId, setEditingChannelId] = useState<number | null>(null);
   const [editingPercentage, setEditingPercentage] = useState(0);
+  const [closeMonth, setCloseMonth] = useState(String(new Date().getMonth() + 1));
+  const [closeYear, setCloseYear] = useState(String(new Date().getFullYear()));
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -177,6 +182,43 @@ export default function ReportsPage() {
   const cancelEditingChannel = () => {
     setEditingChannelId(null);
     setEditingPercentage(0);
+  };
+
+  const handleMonthEndClose = async () => {
+    setClosing(true);
+    try {
+      const res = await fetch("/api/reports/month-end-close", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          month: Number(closeMonth),
+          year: Number(closeYear),
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { message?: string } | null;
+        toast.error(data?.message || "Chốt sổ thất bại.");
+        return;
+      }
+      const data = await res.json();
+      toast.success(`Chốt sổ thành công. Đã xuất ${data.exportedRecords.hoa_don_ban} đơn hàng.`);
+      
+      // Download the export data as JSON
+      const blob = new Blob([JSON.stringify(data.exportData, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `chot-so-${closeYear}-${String(closeMonth).padStart(2, "0")}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Month-end close error:", error);
+      toast.error("Lỗi khi thực hiện chốt sổ.");
+    } finally {
+      setClosing(false);
+    }
   };
 
   return (
@@ -447,6 +489,73 @@ export default function ReportsPage() {
               ))}
             </TableBody>
           </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Chốt sổ tháng (Month-End Close)</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Alert className="border-amber-200 bg-amber-50 text-amber-800">
+            <DatabaseZap className="h-4 w-4" />
+            <AlertTitle>Cảnh báo quan trọng</AlertTitle>
+            <AlertDescription>
+              Chốt sổ sẽ xuất và XÓA VĨNHỄU tất cả dữ liệu của tháng được chọn. Hành động này không thể hoàn tác.
+              Sản phẩm, tồn kho và đối tác sẽ được giữ lại.
+            </AlertDescription>
+          </Alert>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor="closeMonth">Tháng</Label>
+              <select
+                id="closeMonth"
+                value={closeMonth}
+                onChange={(e) => setCloseMonth(e.target.value)}
+                className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={m}>
+                    Tháng {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="closeYear">Năm</Label>
+              <Input
+                id="closeYear"
+                type="number"
+                min="2020"
+                max="2100"
+                value={closeYear}
+                onChange={(e) => setCloseYear(e.target.value)}
+              />
+            </div>
+          </div>
+          <AlertDialog>
+            <AlertDialogTrigger className="inline-flex shrink-0 items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground shadow hover:bg-destructive/90 h-9 px-4 py-2 w-full" disabled={closing}>
+              <DatabaseZap className="h-4 w-4 mr-2" />
+              {closing ? "Đang chốt sổ..." : "Chốt sổ tháng này"}
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Xác nhận chốt sổ</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Bạn có chắc chắn muốn chốt sổ tháng {closeMonth}/{closeYear}? Hành động này sẽ:
+                  <ul className="list-disc list-inside mt-2 space-y-1">
+                    <li>Xuất dữ liệu (đơn hàng, phiếu nhập, chi phí, lịch sử kho)</li>
+                    <li>Xóa vĩnh viễn tất cả dữ liệu của tháng này</li>
+                    <li>Giữ lại sản phẩm, tồn kho và đối tác</li>
+                  </ul>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Hủy</AlertDialogCancel>
+                <AlertDialogAction onClick={handleMonthEndClose}>Xác nhận chốt sổ</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </CardContent>
       </Card>
     </div>

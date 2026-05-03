@@ -152,6 +152,7 @@ export default function OrdersPage() {
             r.trang_thai === "da_huy" ? "Đã hủy" : r.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán",
         }))
       );
+      toast.success("Đã đồng bộ danh sách đơn hàng");
     } catch (error) {
       console.error("Failed to fetch orders:", error);
       toast.error("Không thể tải danh sách đơn hàng");

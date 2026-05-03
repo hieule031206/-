@@ -1,14 +1,19 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { getSession } from "@/lib/auth/session";
 import { UNIT_BASE_VI, UNIT_BOX_VI } from "@/lib/units";
 
 export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const sb = supabaseAdmin();
 
   const { data: productsRaw, error: prodErr } = await sb
     .from("san_pham")
     .select("id, ma_sp, ten_sp, anh_sp, don_vi_goc, gia_von_binh_quan, trang_thai")
-    .eq("trang_thai", "dang_ban");
+    .eq("trang_thai", "dang_ban")
+    .eq("tai_khoan_id", session.accountId);
   if (prodErr) return NextResponse.json({ message: prodErr.message }, { status: 500 });
 
   const productById = new Map<number, NonNullable<typeof productsRaw>[number]>();
@@ -22,7 +27,8 @@ export async function GET() {
   const { data: stocks, error: stockErr } = await sb
     .from("ton_kho")
     .select("id_san_pham, so_luong, ton_toi_thieu")
-    .in("id_san_pham", productIds.length ? productIds : [-1]);
+    .in("id_san_pham", productIds.length ? productIds : [-1])
+    .eq("tai_khoan_id", session.accountId);
   if (stockErr) return NextResponse.json({ message: stockErr.message }, { status: 500 });
 
   const stockTotals = new Map<number, number>();
@@ -38,7 +44,8 @@ export async function GET() {
   const { data: conversions, error: convErr } = await sb
     .from("quy_doi_don_vi")
     .select("id_san_pham, ten_don_vi, ty_le_quy_doi")
-    .in("id_san_pham", productIds.length ? productIds : [-1]);
+    .in("id_san_pham", productIds.length ? productIds : [-1])
+    .eq("tai_khoan_id", session.accountId);
   if (convErr) return NextResponse.json({ message: convErr.message }, { status: 500 });
 
   const convByProduct = new Map<number, (typeof conversions)[number]>();
@@ -50,14 +57,16 @@ export async function GET() {
   const { data: prices, error: priceErr } = await sb
     .from("bang_gia_kenh")
     .select("id_san_pham, id_kenh, gia_ban")
-    .in("id_san_pham", productIds.length ? productIds : [-1]);
+    .in("id_san_pham", productIds.length ? productIds : [-1])
+    .eq("tai_khoan_id", session.accountId);
   if (priceErr) return NextResponse.json({ message: priceErr.message }, { status: 500 });
 
   // Fetch product tags
   const { data: productTags, error: tagErr } = await sb
     .from("san_pham_tags")
     .select("id_san_pham, id_tag, tags!inner(id, ten_tag)")
-    .in("id_san_pham", productIds.length ? productIds : [-1]);
+    .in("id_san_pham", productIds.length ? productIds : [-1])
+    .eq("tai_khoan_id", session.accountId);
   if (tagErr) return NextResponse.json({ message: tagErr.message }, { status: 500 });
 
   const tagsByProduct = new Map<number, { id: number; name: string }[]>();

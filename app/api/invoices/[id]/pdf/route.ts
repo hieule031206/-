@@ -2,11 +2,15 @@ import { NextResponse } from "next/server";
 import PDFDocument from "pdfkit";
 
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { getSession } from "@/lib/auth/session";
 
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const { id } = await params;
   const invoiceId = Number(id);
   if (!Number.isFinite(invoiceId)) {
@@ -19,6 +23,7 @@ export async function GET(
     .from("hoa_don_ban")
     .select("id, ngay_tao, tien_hang, giam_gia, phi_san, tong_thanh_toan, trang_thai")
     .eq("id", invoiceId)
+    .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
   if (invErr || !invoice) {
     return NextResponse.json({ message: "Không tìm thấy hóa đơn." }, { status: 404 });
@@ -27,12 +32,13 @@ export async function GET(
   const { data: items, error: itErr } = await sb
     .from("chi_tiet_hoa_don")
     .select("don_vi_ban, so_luong, gia_ban, id_san_pham, san_pham: san_pham(ten_sp)")
-    .eq("id_hoa_don", invoiceId);
+    .eq("id_hoa_don", invoiceId)
+    .eq("tai_khoan_id", session.accountId);
   if (itErr) return NextResponse.json({ message: itErr.message }, { status: 500 });
 
   const doc = new PDFDocument({ size: "A4", margin: 50 });
   const chunks: Buffer[] = [];
-  doc.on("data", (chunk) => chunks.push(chunk));
+  doc.on("data", (chunk: Buffer) => chunks.push(chunk));
 
   const done = new Promise<Buffer>((resolve) => {
     doc.on("end", () => resolve(Buffer.concat(chunks)));

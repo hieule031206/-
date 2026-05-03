@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { getSession } from "@/lib/auth/session";
 
 function matchesDate(
   isoDate: string | null | undefined,
@@ -20,6 +21,9 @@ function matchesDate(
 }
 
 export async function GET(req: Request) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const sb = supabaseAdmin();
   const url = new URL(req.url);
   const mode = (url.searchParams.get("mode") as "all" | "day" | "month" | "year") || "all";
@@ -30,7 +34,8 @@ export async function GET(req: Request) {
 
   const { data: invoices, error: invErr } = await sb
     .from("hoa_don_ban")
-    .select("tong_thanh_toan, phi_san, phi_san_thuc_te, phi_hop, loi_nhuan_rong, trang_thai, ngay_tao, id_kenh");
+    .select("tong_thanh_toan, phi_san, phi_san_thuc_te, phi_hop, loi_nhuan_rong, trang_thai, ngay_tao, id_kenh")
+    .eq("tai_khoan_id", session.accountId);
   if (invErr) return NextResponse.json({ message: invErr.message }, { status: 500 });
 
   const filteredInvoices = (invoices ?? []).filter((i) => {
@@ -52,6 +57,7 @@ export async function GET(req: Request) {
   const { data: taxSettings, error: taxErr } = await sb
     .from("cai_dat_he_thong")
     .select("nguong_thue, phan_tram_thue")
+    .eq("tai_khoan_id", session.accountId)
     .order("ngay_cap_nhat", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -63,7 +69,8 @@ export async function GET(req: Request) {
 
   const { data: receipts, error: poErr } = await sb
     .from("phieu_nhap")
-    .select("tong_tien, ngay_tao");
+    .select("tong_tien, ngay_tao")
+    .eq("tai_khoan_id", session.accountId);
   if (poErr) return NextResponse.json({ message: poErr.message }, { status: 500 });
   const filteredReceipts = (receipts ?? []).filter((r) =>
     matchesDate(r.ngay_tao, mode, day, month, year)
@@ -74,7 +81,8 @@ export async function GET(req: Request) {
   // Fetch daily expenses (ad spend and shipping)
   const { data: dailyExpenses, error: expErr } = await sb
     .from("chi_phi_quang_cao")
-    .select("so_tien, phi_van_chuyen_tong, phi_hop_don_vi, ngay_chi_phi, id_kenh");
+    .select("so_tien, phi_van_chuyen_tong, phi_hop_don_vi, ngay_chi_phi, id_kenh")
+    .eq("tai_khoan_id", session.accountId);
   if (expErr) return NextResponse.json({ message: expErr.message }, { status: 500 });
 
   const filteredExpenses = (dailyExpenses ?? []).filter((e) => {
@@ -128,7 +136,8 @@ export async function GET(req: Request) {
   // Fetch current channel rates for fallback
   const { data: channels, error: chErr } = await sb
     .from("kenh_ban_hang")
-    .select("id, phan_tram_phi");
+    .select("id, phan_tram_phi")
+    .eq("tai_khoan_id", session.accountId);
   if (chErr) return NextResponse.json({ message: chErr.message }, { status: 500 });
 
   const channelRateById = new Map<number, number>(

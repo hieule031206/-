@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { getSession } from "@/lib/auth/session";
 
 const PaymentSchema = z.object({
   amount: z.number().positive(),
@@ -11,6 +12,9 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const { id } = await params;
   const invoiceId = Number(id);
   if (!Number.isFinite(invoiceId)) {
@@ -25,6 +29,7 @@ export async function GET(
       "id, ngay_tao, tong_thanh_toan, so_tien_da_thanh_toan, trang_thai, id_khach_hang, khach_hang:khach_hang(ten_khach_hang)"
     )
     .eq("id", invoiceId)
+    .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
   if (invoiceErr || !invoice) {
     return NextResponse.json({ message: "Không tìm thấy hóa đơn." }, { status: 404 });
@@ -33,7 +38,8 @@ export async function GET(
   const { data: items, error: itemErr } = await sb
     .from("chi_tiet_hoa_don")
     .select("id_san_pham, so_luong, gia_ban, don_vi_ban, san_pham:san_pham(ten_sp)")
-    .eq("id_hoa_don", invoiceId);
+    .eq("id_hoa_don", invoiceId)
+    .eq("tai_khoan_id", session.accountId);
   if (itemErr) return NextResponse.json({ message: itemErr.message }, { status: 500 });
 
   // Fetch conversion information for all products
@@ -41,7 +47,8 @@ export async function GET(
   const { data: conversions, error: convErr } = await sb
     .from("quy_doi_don_vi")
     .select("id_san_pham, ty_le_quy_doi")
-    .in("id_san_pham", productIds.length > 0 ? productIds : [-1]);
+    .in("id_san_pham", productIds.length > 0 ? productIds : [-1])
+    .eq("tai_khoan_id", session.accountId);
   if (convErr) return NextResponse.json({ message: convErr.message }, { status: 500 });
 
   const conversionMap = new Map<number, number>(
@@ -80,6 +87,9 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+
   const { id } = await params;
   const invoiceId = Number(id);
   if (!Number.isFinite(invoiceId)) {
@@ -97,6 +107,7 @@ export async function PATCH(
     .from("hoa_don_ban")
     .select("id, tong_thanh_toan, so_tien_da_thanh_toan")
     .eq("id", invoiceId)
+    .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
   if (invErr || !invoice) {
     return NextResponse.json({ message: "Không tìm thấy hóa đơn." }, { status: 404 });
@@ -114,7 +125,8 @@ export async function PATCH(
       so_tien_da_thanh_toan: nextPaid,
       trang_thai: status,
     })
-    .eq("id", invoiceId);
+    .eq("id", invoiceId)
+    .eq("tai_khoan_id", session.accountId);
   if (upErr) return NextResponse.json({ message: upErr.message }, { status: 500 });
 
   return NextResponse.json({
