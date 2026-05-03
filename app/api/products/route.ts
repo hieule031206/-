@@ -135,6 +135,7 @@ export async function GET() {
         mac: Number(p.gia_von_binh_quan ?? 0),
         prices: priceMap,
         status: p.trang_thai === "ngung_ban" ? "inactive" : "active",
+        trang_thai: p.trang_thai,
         tags: tagsByProduct.get(pid) ?? [],
       };
     })
@@ -180,7 +181,7 @@ export async function POST(req: Request) {
       trang_thai: payload.status === "INACTIVE" ? "ngung_ban" : "dang_ban",
       tai_khoan_id: session.accountId,
     })
-    .select("id")
+    .select("id, trang_thai")
     .single();
   if (createErr || !created) {
     const code = (createErr as { code?: string } | null)?.code;
@@ -308,7 +309,7 @@ export async function POST(req: Request) {
       },
       status: payload.status === "INACTIVE" ? "inactive" : "active",
       trang_thai: payload.status === "INACTIVE" ? "ngung_ban" : "dang_ban",
-      tags,
+      tags: tagsByProduct.get(productId) ?? [],
       tagIds,
     },
     { status: 201 }
