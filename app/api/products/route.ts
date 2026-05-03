@@ -19,6 +19,7 @@ const CreateProductSchema = z.object({
   priceTiktok: z.number().nonnegative().default(0),
   priceFacebook: z.number().nonnegative().default(0),
   status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE"),
+  tagIds: z.array(z.number()).optional().default([]),
 });
 
 export async function GET() {
@@ -38,6 +39,24 @@ export async function GET() {
   const products = [...productById.values()];
 
   const productIds = products.map((p) => p.id);
+
+  // Fetch product tags
+  const { data: productTags, error: tagErr } = await sb
+    .from("san_pham_tags")
+    .select("id_san_pham, id_tag, tags!inner(id, ten_tag)")
+    .in("id_san_pham", productIds.length > 0 ? productIds : [-1]);
+  if (tagErr) return NextResponse.json({ message: tagErr.message }, { status: 500 });
+
+  const tagsByProduct = new Map<number, { id: number; name: string }[]>();
+  for (const pt of productTags ?? []) {
+    const pid = Number(pt.id_san_pham);
+    if (!tagsByProduct.has(pid)) tagsByProduct.set(pid, []);
+    const tag = pt.tags as unknown as { id: number; ten_tag: string } | null;
+    if (tag) {
+      tagsByProduct.get(pid)!.push({ id: tag.id, name: tag.ten_tag });
+    }
+  }
+
   const { data: stocks, error: stockErr } = await sb
     .from("ton_kho")
     .select("id_san_pham, so_luong")
@@ -104,6 +123,7 @@ export async function GET() {
         mac: Number(p.gia_von_binh_quan ?? 0),
         prices: priceMap,
         status: p.trang_thai === "ngung_ban" ? "inactive" : "active",
+        tags: tagsByProduct.get(pid) ?? [],
       };
     })
   );
@@ -117,6 +137,7 @@ export async function POST(req: Request) {
   }
 
   const payload = parsed.data;
+  const { tagIds = [] } = payload;
   const sb = supabaseAdmin();
 
   const { data: existed, error: duplicateErr } = await sb
@@ -217,6 +238,30 @@ export async function POST(req: Request) {
     if (ledgerErr) return NextResponse.json({ message: ledgerErr.message }, { status: 500 });
   }
 
+  // Handle tag relations
+  if (tagIds.length > 0) {
+    const tagRelations = tagIds.map((tagId) => ({
+      id_san_pham: productId,
+      id_tag: tagId,
+    }));
+    const { error: tagErr } = await sb
+      .from("san_pham_tags")
+      .insert(tagRelations);
+    if (tagErr) return NextResponse.json({ message: tagErr.message }, { status: 500 });
+  }
+
+  // Fetch tags for the response
+  const { data: productTags, error: tagFetchErr } = await sb
+    .from("san_pham_tags")
+    .select("id_tag, tags!inner(id, ten_tag)")
+    .eq("id_san_pham", productId);
+  if (tagFetchErr) return NextResponse.json({ message: tagFetchErr.message }, { status: 500 });
+
+  const tags = (productTags ?? []).map((pt) => {
+    const tag = pt.tags as unknown as { id: number; ten_tag: string } | null;
+    return tag ? { id: tag.id, name: tag.ten_tag } : null;
+  }).filter(Boolean) as { id: number; name: string }[];
+
   return NextResponse.json(
     {
       id: String(productId),
@@ -236,8 +281,10 @@ export async function POST(req: Request) {
         facebook: payload.priceFacebook,
       },
       status: payload.status === "INACTIVE" ? "inactive" : "active",
+      trang_thai: payload.status === "INACTIVE" ? "ngung_ban" : "dang_ban",
+      tags,
+      tagIds,
     },
     { status: 201 }
   );
 }
-

@@ -160,8 +160,23 @@ ADD COLUMN IF NOT EXISTS ghi_chu_ngay TEXT;
 ALTER TABLE chi_phi_quang_cao 
 ADD COLUMN IF NOT EXISTS phi_hop_don_vi NUMERIC(15, 2) DEFAULT 0;
 
+-- Thêm cột trạng thái vào bảng sản phẩm
+ALTER TABLE san_pham 
 ADD COLUMN IF NOT EXISTS trang_thai VARCHAR(20) DEFAULT 'dang_ban' 
 CHECK (trang_thai IN ('dang_ban', 'ngung_ban'));
--- Thêm cột phí hộp trên mỗi đơn hàng vào bảng chi phí hàng ngày
-ALTER TABLE chi_phi_quang_cao 
-ADD COLUMN IF NOT EXISTS phi_hop_don_vi NUMERIC(15, 2) DEFAULT 0;
+-- 1. Tạo bảng danh mục Tag
+CREATE TABLE tags (
+    id SERIAL PRIMARY KEY,
+    ten_tag VARCHAR(50) UNIQUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 2. Tạo bảng liên kết Sản phẩm và Tag
+CREATE TABLE san_pham_tags (
+    id_san_pham INTEGER REFERENCES san_pham(id) ON DELETE CASCADE,
+    id_tag INTEGER REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (id_san_pham, id_tag)
+);
+
+-- 3. Thêm dữ liệu mẫu (tùy chọn)
+INSERT INTO tags (ten_tag) VALUES ('Đá mài'), ('Dụng cụ điện'), ('Vật tư'), ('Ốc vít');

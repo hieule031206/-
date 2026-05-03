@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { CurrencyInput } from "@/components/currency-input";
@@ -45,17 +45,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { createBrowserClient } from "@/lib/supabase/client";
 
 type DailyExpense = {
   id: number;
-  id_kenh: number;
   ngay_chi_phi: string;
   so_tien: number;
   phi_van_chuyen_tong: number;
   phi_hop_don_vi: number;
   ghi_chu: string | null;
   ghi_chu_ngay: string | null;
-  ngay_tao: string;
+  id_kenh: number;
 };
 
 type Order = {
@@ -65,6 +65,7 @@ type Order = {
   total: number;
   profit: number;
   packagingFee: number;
+  phi_san_thuc_te?: number | null;
   createdAt: string;
   status: "Đã thanh toán" | "Còn nợ" | "Đã hủy";
 };
@@ -76,6 +77,7 @@ type DbInvoice = {
   tong_thanh_toan: number;
   loi_nhuan_rong?: number;
   phi_hop?: number;
+  phi_san_thuc_te?: number | null;
   id_khach_hang: number;
   id_kenh: number;
   id_nguoi_tao: number;
@@ -125,15 +127,17 @@ export default function OrdersPage() {
   const [dailyBoxFeePerOrder, setDailyBoxFeePerOrder] = useState(0);
   const [dailyNote, setDailyNote] = useState("");
   const [dailyExpenses, setDailyExpenses] = useState<DailyExpense[]>([]);
-  const [channels, setChannels] = useState<{ id: number; ten_kenh: string }[]>([]);
+  const [channels, setChannels] = useState<{ id: number; ten_kenh: string; phan_tram_phi: number }[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<"CONNECTED" | "DISCONNECTED" | "ERROR">("DISCONNECTED");
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
+  // Function to fetch orders (used for initial load and manual sync)
+  const fetchOrders = async () => {
+    setSyncing(true);
+    try {
       const res = await fetch("/api/invoices", { cache: "no-store" });
       if (!res.ok) return;
       const rows = (await res.json()) as DbInvoice[];
-      if (cancelled) return;
       setOrders(
         rows.map((r) => ({
           id: String(r.id),
@@ -142,14 +146,97 @@ export default function OrdersPage() {
           total: Number(r.tong_thanh_toan ?? 0),
           profit: Number(r.loi_nhuan_rong ?? 0),
           packagingFee: Number(r.phi_hop ?? 0),
+          phi_san_thuc_te: r.phi_san_thuc_te,
           createdAt: r.ngay_tao,
           status:
             r.trang_thai === "da_huy" ? "Đã hủy" : r.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán",
         }))
       );
-    })();
+    } catch (error) {
+      console.error("Failed to fetch orders:", error);
+      toast.error("Không thể tải danh sách đơn hàng");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchOrders();
+  }, []);
+
+  // Supabase Realtime subscription for hoa_don_ban table
+  useEffect(() => {
+    const supabase = createBrowserClient();
+    const channel = supabase
+      .channel("hoa_don_ban_changes")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "hoa_don_ban",
+        },
+        (payload) => {
+          console.log("Realtime event received:", payload);
+          switch (payload.eventType) {
+            case "INSERT":
+              // Add new order to the list
+              const newRecord = payload.new as any;
+              setOrders((prev) => [
+                {
+                  id: String(newRecord.id),
+                  customer: newRecord.khach_hang?.ten_khach_hang || "-",
+                  channel: newRecord.kenh?.ten_kenh || String(newRecord.id_kenh),
+                  total: Number(newRecord.tong_thanh_toan ?? 0),
+                  profit: Number(newRecord.loi_nhuan_rong ?? 0),
+                  packagingFee: Number(newRecord.phi_hop ?? 0),
+                  phi_san_thuc_te: newRecord.phi_san_thuc_te,
+                  createdAt: newRecord.ngay_tao,
+                  status:
+                    newRecord.trang_thai === "da_huy" ? "Đã hủy" : newRecord.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán",
+                },
+                ...prev,
+              ]);
+              break;
+            case "UPDATE":
+              // Update existing order
+              const updatedRecord = payload.new as any;
+              setOrders((prev) =>
+                prev.map((order) =>
+                  order.id === String(updatedRecord.id)
+                    ? {
+                        ...order,
+                        total: Number(updatedRecord.tong_thanh_toan ?? 0),
+                        profit: Number(updatedRecord.loi_nhuan_rong ?? 0),
+                        packagingFee: Number(updatedRecord.phi_hop ?? 0),
+                        phi_san_thuc_te: updatedRecord.phi_san_thuc_te,
+                        status:
+                          updatedRecord.trang_thai === "da_huy" ? "Đã hủy" : updatedRecord.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán",
+                      }
+                    : order
+                )
+              );
+              break;
+            case "DELETE":
+              // Remove order from the list
+              const deletedId = payload.old.id;
+              setOrders((prev) => prev.filter((order) => order.id !== String(deletedId)));
+              break;
+          }
+        }
+      )
+      .subscribe((status) => {
+        console.log("Realtime subscription status:", status);
+        if (status === "SUBSCRIBED") {
+          setConnectionStatus("CONNECTED");
+        } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+          setConnectionStatus("ERROR");
+        }
+      });
+
     return () => {
-      cancelled = true;
+      console.log("Cleaning up Realtime subscription");
+      supabase.removeChannel(channel);
     };
   }, []);
 
@@ -158,7 +245,7 @@ export default function OrdersPage() {
     (async () => {
       const res = await fetch("/api/channels", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as { id: number; ten_kenh: string }[];
+      const data = (await res.json()) as { id: number; ten_kenh: string; phan_tram_phi: number }[];
       if (cancelled) return;
       setChannels(data);
     })();
@@ -332,10 +419,89 @@ export default function OrdersPage() {
     
     totalAdSpend = filteredExpenses.reduce((s, e) => s + Number(e.so_tien || 0), 0);
     totalShipping = filteredExpenses.reduce((s, e) => s + Number(e.phi_van_chuyen_tong || 0), 0);
+
+    // Calculate total box fees: phi_hop_don_vi is a PER-ORDER rate, multiply by order count
+    // Global Aggregation: Loop through all daily expense entries and multiply each phi_hop_don_vi
+    // by the order count of its respective channel and date, then sum them up
+    const totalBoxFees = (() => {
+      let total = 0;
+
+      // For each filtered expense entry (based on date filter)
+      filteredExpenses.forEach((e) => {
+        const boxFeePerOrder = Number(e.phi_hop_don_vi ?? 0);
+        
+        // Count orders for this specific channel and date
+        const orderCount = active.filter((o) => {
+          const orderDate = new Date(o.createdAt).toISOString().split('T')[0];
+          const orderChannel = channels.find(ch => ch.ten_kenh === o.channel)?.id;
+          
+          // Date matching
+          let dateMatch = false;
+          if (dateMode === "all") {
+            dateMatch = orderDate === e.ngay_chi_phi;
+          } else if (dateMode === "day" && dayFilter) {
+            dateMatch = orderDate === dayFilter && orderDate === e.ngay_chi_phi;
+          } else if (dateMode === "month" && monthFilter) {
+            dateMatch = orderDate.substring(0, 7) === monthFilter && orderDate.substring(0, 7) === e.ngay_chi_phi.substring(0, 7);
+          } else if (dateMode === "year" && yearFilter) {
+            dateMatch = orderDate.substring(0, 4) === yearFilter && orderDate.substring(0, 4) === e.ngay_chi_phi.substring(0, 4);
+          }
+          
+          // Channel matching: if channelFilter is null, include all channels
+          const channelMatch = !channelFilter || Number(orderChannel) === Number(e.id_kenh);
+          
+          return dateMatch && channelMatch;
+        }).length;
+
+        total += boxFeePerOrder * orderCount;
+      });
+
+      // Fallback: If no saved daily expenses found for the filter, use current input value
+      if (filteredExpenses.length === 0 && dailyBoxFeePerOrder > 0) {
+        const orderCount = active.filter((o) => {
+          const orderDate = new Date(o.createdAt).toISOString().split('T')[0];
+          
+          // Date matching
+          let dateMatch = false;
+          if (dateMode === "all") {
+            dateMatch = true;
+          } else if (dateMode === "day" && dayFilter) {
+            dateMatch = orderDate === dayFilter;
+          } else if (dateMode === "month" && monthFilter) {
+            dateMatch = orderDate.substring(0, 7) === monthFilter;
+          } else if (dateMode === "year" && yearFilter) {
+            dateMatch = orderDate.substring(0, 4) === yearFilter;
+          }
+          
+          // Channel matching
+          const orderChannel = channels.find(ch => ch.ten_kenh === o.channel)?.id;
+          const channelMatch = !channelFilter || Number(orderChannel) === Number(channelFilter);
+          
+          return dateMatch && channelMatch;
+        }).length;
+
+        total = dailyBoxFeePerOrder * orderCount;
+      }
+
+      return total;
+    })();
+
+    // Net Profit = (Revenue - COGS) - (Channel Fees + Ad Spend + Shipping + Box Fees)
+    // Using loi_nhuan_rong from database which is (Revenue - COGS - Channel Fees - Packaging Fee)
+    // We need to add back channel fees and packaging fee, then subtract all operating expenses
+    const totalChannelFees = active.reduce((s, o) => {
+      // Use saved phi_san_thuc_te if available (historical data), otherwise fallback to current channel rate
+      const savedFeeRate = o.phi_san_thuc_te !== null && o.phi_san_thuc_te !== undefined ? Number(o.phi_san_thuc_te) : null;
+      const channel = channels.find(ch => ch.ten_kenh === o.channel);
+      const feePercent = savedFeeRate !== null ? savedFeeRate : (channel ? channel.phan_tram_phi || 0 : 0);
+      return s + (Number(o.total) * feePercent / 100);
+    }, 0);
     
-    // Net Profit = (Revenue - COGS) - Channel Fees - (Ad Spend + Shipping + Packaging Fees)
-    // Since totalProfit already includes (Revenue - COGS - Channel Fees), we subtract daily expenses and packaging fees
-    const netProfit = totalProfit - totalAdSpend - totalShipping - totalPackagingFees;
+    // grossProfit = (Revenue - COGS) = loi_nhuan_rong + channelFees + packagingFees
+    const grossProfit = totalProfit + totalChannelFees + totalPackagingFees;
+    
+    // netProfit = grossProfit - channelFees - adSpend - shipping - boxFees
+    const netProfit = grossProfit - totalChannelFees - totalAdSpend - totalShipping - totalBoxFees;
     
     return {
       totalOrders: active.length,
@@ -344,9 +510,9 @@ export default function OrdersPage() {
       netProfit,
       totalAdSpend,
       totalShipping,
-      totalBoxFees: totalPackagingFees,
+      totalBoxFees: totalBoxFees,
     };
-  }, [filteredOrders, dateMode, dayFilter, monthFilter, yearFilter, channelFilter, dailyExpenses]);
+  }, [filteredOrders, dateMode, dayFilter, monthFilter, yearFilter, channelFilter, dailyExpenses, dailyBoxFeePerOrder]);
 
   const orderSuggestions = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -447,19 +613,45 @@ export default function OrdersPage() {
     <Card>
       <CardContent className="space-y-4 p-4">
         {/* Unified Global Filter Bar */}
-        <GlobalFilterBar
-          dateMode={dateMode}
-          onDateModeChange={setDateMode}
-          dayFilter={dayFilter}
-          onDayFilterChange={setDayFilter}
-          monthFilter={monthFilter}
-          onMonthFilterChange={setMonthFilter}
-          yearFilter={yearFilter}
-          onYearFilterChange={setYearFilter}
-          channelFilter={channelFilter}
-          onChannelFilterChange={setChannelFilter}
-          channels={channels}
-        />
+        <div className="flex items-center justify-between gap-3">
+          <GlobalFilterBar
+            dateMode={dateMode}
+            onDateModeChange={setDateMode}
+            dayFilter={dayFilter}
+            onDayFilterChange={setDayFilter}
+            monthFilter={monthFilter}
+            onMonthFilterChange={setMonthFilter}
+            yearFilter={yearFilter}
+            onYearFilterChange={setYearFilter}
+            channelFilter={channelFilter}
+            onChannelFilterChange={setChannelFilter}
+            channels={channels}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchOrders}
+            disabled={syncing}
+            className="flex items-center gap-2"
+          >
+            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Đang đồng bộ..." : "Đồng bộ"}
+          </Button>
+        </div>
+        {/* Connection Status Indicator */}
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-slate-600">Trạng thái kết nối:</span>
+          <Badge
+            variant={connectionStatus === "CONNECTED" ? "default" : "destructive"}
+            className={
+              connectionStatus === "CONNECTED"
+                ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
+                : "bg-red-100 text-red-700 hover:bg-red-100"
+            }
+          >
+            {connectionStatus === "CONNECTED" ? "Đã kết nối" : "Ngắt kết nối"}
+          </Badge>
+        </div>
 
         {/* Unified Financial Metric Cards - 6 Cards */}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -495,7 +687,7 @@ export default function OrdersPage() {
           </Card>
           <Card className="border-orange-200 bg-orange-50/60">
             <CardContent className="p-3">
-              <p className="text-sm text-orange-900">Tổng phí hộp</p>
+              <p className="text-sm text-orange-900">Tổng phí hộp/đơn</p>
               <p className="text-xl font-bold text-orange-700">{formatMoneyViWithUnit(summary.totalBoxFees)}</p>
             </CardContent>
           </Card>

@@ -85,6 +85,7 @@ export default function ReportsPage() {
   const [dayFilter, setDayFilter] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
   const [yearFilter, setYearFilter] = useState(String(new Date().getFullYear()));
+  const [channelFilter, setChannelFilter] = useState<number | null>(null);
   const [channels, setChannels] = useState<SalesChannel[]>([]);
   const [editingChannelId, setEditingChannelId] = useState<number | null>(null);
   const [editingPercentage, setEditingPercentage] = useState(0);
@@ -97,6 +98,7 @@ export default function ReportsPage() {
         day: dayFilter,
         month: monthFilter,
         year: yearFilter,
+        ...(channelFilter && { channelId: String(channelFilter) }),
       });
       const res = await fetch(`/api/reports/summary?${qs.toString()}`, { cache: "no-store" });
       if (!res.ok) return;
@@ -109,14 +111,14 @@ export default function ReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, [dateMode, dayFilter, monthFilter, yearFilter]);
+  }, [dateMode, dayFilter, monthFilter, yearFilter, channelFilter]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const res = await fetch("/api/channels", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as SalesChannel[];
+      const data = (await res.json()) as { id: number; ten_kenh: string; phan_tram_phi: number }[];
       if (cancelled) return;
       setChannels(data);
     })();
@@ -220,7 +222,7 @@ export default function ReportsPage() {
         </Card>
         <Card className="border-pink-200 bg-pink-50/60">
           <CardContent className="p-3">
-            <p className="text-sm text-pink-900">Tổng Phí hộp</p>
+            <p className="text-sm text-pink-900">Tổng Phí hộp/đơn</p>
             <p className="text-xl font-bold text-pink-700">{formatMoneyViWithUnit(summary.totalBoxFees)}</p>
           </CardContent>
         </Card>
@@ -234,9 +236,24 @@ export default function ReportsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Bộ lọc thời gian báo cáo thuế</CardTitle>
+          <CardTitle>Bộ lọc báo cáo</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Kênh bán</label>
+            <select
+              value={channelFilter ?? "all"}
+              onChange={(e) => setChannelFilter(e.target.value === "all" ? null : Number(e.target.value))}
+              className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+            >
+              <option value="all">Tất cả kênh</option>
+              {channels.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  {ch.ten_kenh}
+                </option>
+              ))}
+            </select>
+          </div>
           <TimeFilter
             dateMode={dateMode}
             onDateModeChange={setDateMode}

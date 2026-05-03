@@ -22,6 +22,14 @@ export async function POST(req: Request) {
     const { channelId, date, adSpend, shippingTotal, boxFeePerOrder, note } = parsed.data;
 
     const sb = supabaseAdmin();
+    const { data: existing, error: fetchErr } = await sb
+      .from("chi_phi_quang_cao")
+      .select("so_tien, phi_van_chuyen_tong, phi_hop_don_vi")
+      .eq("ngay_chi_phi", date)
+      .eq("id_kenh", channelId)
+      .maybeSingle();
+    if (fetchErr) return NextResponse.json({ message: fetchErr.message }, { status: 500 });
+
     const { data, error } = await sb
       .from("chi_phi_quang_cao")
       .upsert(

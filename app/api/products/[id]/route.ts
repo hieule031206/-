@@ -19,6 +19,7 @@ const UpdateProductSchema = z.object({
   priceTiktok: z.number().nonnegative().default(0),
   priceFacebook: z.number().nonnegative().default(0),
   status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE"),
+  tagIds: z.array(z.number()).optional().default([]),
 });
 
 export async function PATCH(
@@ -38,6 +39,7 @@ export async function PATCH(
   }
 
   const payload = parsed.data;
+  const { tagIds = [] } = payload;
   const sb = supabaseAdmin();
 
   const { data: current, error: curErr } = await sb
@@ -139,6 +141,36 @@ export async function PATCH(
     if (priceErr) return NextResponse.json({ message: priceErr.message }, { status: 500 });
   }
 
+  // Handle tag relations: delete existing and insert new
+  const { error: deleteTagErr } = await sb
+    .from("san_pham_tags")
+    .delete()
+    .eq("id_san_pham", productId);
+  if (deleteTagErr) return NextResponse.json({ message: deleteTagErr.message }, { status: 500 });
+
+  if (tagIds.length > 0) {
+    const tagRelations = tagIds.map((tagId) => ({
+      id_san_pham: productId,
+      id_tag: tagId,
+    }));
+    const { error: insertTagErr } = await sb
+      .from("san_pham_tags")
+      .insert(tagRelations);
+    if (insertTagErr) return NextResponse.json({ message: insertTagErr.message }, { status: 500 });
+  }
+
+  // Fetch tags for the response
+  const { data: productTags, error: tagFetchErr } = await sb
+    .from("san_pham_tags")
+    .select("id_tag, tags!inner(id, ten_tag)")
+    .eq("id_san_pham", productId);
+  if (tagFetchErr) return NextResponse.json({ message: tagFetchErr.message }, { status: 500 });
+
+  const tags = (productTags ?? []).map((pt) => {
+    const tag = pt.tags as unknown as { id: number; ten_tag: string } | null;
+    return tag ? { id: tag.id, name: tag.ten_tag } : null;
+  }).filter(Boolean) as { id: number; name: string }[];
+
   return NextResponse.json({
     id: String(productId),
     imageUrl: payload.imageUrl,
@@ -157,5 +189,8 @@ export async function PATCH(
       facebook: payload.priceFacebook,
     },
     status: payload.status === "INACTIVE" ? "inactive" : "active",
+    trang_thai: payload.status === "INACTIVE" ? "ngung_ban" : "dang_ban",
+    tags,
+    tagIds,
   });
 }

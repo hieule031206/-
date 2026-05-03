@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Package2, Phone, Plus, Trash2 } from "lucide-react";
+import { Minus, Package2, Phone, Plus, Trash2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { CurrencyInput } from "@/components/currency-input";
@@ -20,8 +20,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { formatMoneyViWithUnit } from "@/lib/currency";
 import { UNIT_BASE_VI, UNIT_BOX_VI } from "@/lib/units";
+import { createBrowserClient } from "@/lib/supabase/client";
 
-type ProductCategory = "all" | "power-tools" | "supplies" | "screws";
 type SaleUnit = "piece" | "box";
 
 type DbChannel = { id: number; ten_kenh: string; phan_tram_phi: number };
@@ -35,7 +35,9 @@ type DbProduct = {
   minStock: number;
   conversion: { ten_don_vi: string; ty_le_quy_doi: number } | null;
   prices: { id_kenh: number; gia_ban: number }[];
+  tags: { id: number; name: string }[];
 };
+type DbTag = { id: number; name: string };
 
 type CartItem = {
   productId: number;
@@ -48,19 +50,13 @@ type CartItem = {
   baseUnit: string;
 };
 
-const categories: { key: ProductCategory; label: string }[] = [
-  { key: "all", label: "Tất cả" },
-  { key: "power-tools", label: "Dụng cụ điện" },
-  { key: "supplies", label: "Vật tư" },
-  { key: "screws", label: "Ốc vít" },
-];
-
 export default function PosPage() {
   const [channels, setChannels] = useState<DbChannel[]>([]);
   const [products, setProducts] = useState<DbProduct[]>([]);
+  const [tags, setTags] = useState<DbTag[]>([]);
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeCategory, setActiveCategory] = useState<ProductCategory>("all");
+  const [activeTagId, setActiveTagId] = useState<number | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
 
@@ -70,13 +66,31 @@ export default function PosPage() {
   const [amountPaid, setAmountPaid] = useState(0);
   const [cart, setCart] = useState<CartItem[]>([]);
   const channelLocked = cart.length > 0;
+  const [syncing, setSyncing] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<"CONNECTED" | "DISCONNECTED" | "ERROR">("DISCONNECTED");
+
+  const fetchProducts = async () => {
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/pos/products", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as DbProduct[];
+      setProducts(data);
+    } catch (error) {
+      console.error("Failed to fetch products:", error);
+      toast.error("Không thể tải danh sách sản phẩm");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [chRes, prRes] = await Promise.all([
+      const [chRes, prRes, tagsRes] = await Promise.all([
         fetch("/api/channels", { cache: "no-store" }),
         fetch("/api/pos/products", { cache: "no-store" }),
+        fetch("/api/tags", { cache: "no-store" }),
       ]);
       if (!cancelled && chRes.ok) {
         const ch = (await chRes.json()) as DbChannel[];
@@ -86,9 +100,55 @@ export default function PosPage() {
       if (!cancelled && prRes.ok) {
         setProducts((await prRes.json()) as DbProduct[]);
       }
+      if (!cancelled && tagsRes.ok) {
+        setTags((await tagsRes.json()) as DbTag[]);
+      }
     })();
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  // Supabase Realtime subscription for san_pham table
+  useEffect(() => {
+    const supabase = createBrowserClient();
+    const channel = supabase
+      .channel("san_pham_changes")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "san_pham",
+        },
+        (payload) => {
+          console.log("Realtime event received for products:", payload);
+          switch (payload.eventType) {
+            case "INSERT":
+            case "UPDATE":
+              // Fetch all products on insert/update to ensure consistency
+              fetchProducts();
+              break;
+            case "DELETE":
+              // Remove deleted product from the list
+              const deletedId = payload.old.id;
+              setProducts((prev) => prev.filter((product) => product.id !== deletedId));
+              break;
+          }
+        }
+      )
+      .subscribe((status) => {
+        console.log("Realtime subscription status for products:", status);
+        if (status === "SUBSCRIBED") {
+          setConnectionStatus("CONNECTED");
+        } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+          setConnectionStatus("ERROR");
+        }
+      });
+
+    return () => {
+      console.log("Cleaning up Realtime subscription for products");
+      supabase.removeChannel(channel);
     };
   }, []);
 
@@ -131,11 +191,11 @@ export default function PosPage() {
   const filteredProducts = useMemo(
     () =>
       products.filter((product) => {
-        const matchCategory = activeCategory === "all" ? true : true;
         const matchKeyword = product.name.toLowerCase().includes(searchTerm.trim().toLowerCase());
-        return matchCategory && matchKeyword;
+        const matchTag = activeTagId === null || product.tags?.some((t) => t.id === activeTagId);
+        return matchKeyword && matchTag;
       }),
-    [activeCategory, searchTerm, products]
+    [searchTerm, activeTagId, products]
   );
 
   const productSuggestions = useMemo(() => {
@@ -310,26 +370,57 @@ export default function PosPage() {
       <Card className="xl:col-span-7">
         <CardContent className="flex h-[calc(100vh-8.5rem)] flex-col gap-4 p-4">
           <div className="space-y-3">
-            <SearchWithSuggestions
-              value={searchTerm}
-              onValueChange={setSearchTerm}
-              suggestions={productSuggestions}
-              onSelect={(p) => {
-                addToCart(p);
-                setSearchTerm("");
-              }}
-              placeholder="Tìm sản phẩm theo tên hoặc SKU..."
-              inputClassName="h-11"
-              emptyHint="Không có sản phẩm khớp."
-            />
+            <div className="flex items-center justify-between gap-3">
+              <SearchWithSuggestions
+                value={searchTerm}
+                onValueChange={setSearchTerm}
+                suggestions={productSuggestions}
+                onSelect={(p) => {
+                  addToCart(p);
+                  setSearchTerm("");
+                }}
+                placeholder="Tìm sản phẩm theo tên hoặc SKU..."
+                inputClassName="h-11"
+                emptyHint="Không có sản phẩm khớp."
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={fetchProducts}
+                disabled={syncing}
+                className="flex items-center gap-2"
+              >
+                <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+                {syncing ? "Đang đồng bộ..." : "Đồng bộ"}
+              </Button>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-slate-600">Trạng thái kết nối:</span>
+              <Badge
+                variant={connectionStatus === "CONNECTED" ? "default" : "destructive"}
+                className={
+                  connectionStatus === "CONNECTED"
+                    ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
+                    : "bg-red-100 text-red-700 hover:bg-red-100"
+                }
+              >
+                {connectionStatus === "CONNECTED" ? "Đã kết nối" : "Ngắt kết nối"}
+              </Badge>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {categories.map((cat) => (
+              <Button
+                variant={activeTagId === null ? "default" : "outline"}
+                onClick={() => setActiveTagId(null)}
+              >
+                Tất cả
+              </Button>
+              {tags.map((tag) => (
                 <Button
-                  key={cat.key}
-                  variant={activeCategory === cat.key ? "default" : "outline"}
-                  onClick={() => setActiveCategory(cat.key)}
+                  key={tag.id}
+                  variant={activeTagId === tag.id ? "default" : "outline"}
+                  onClick={() => setActiveTagId(tag.id)}
                 >
-                  {cat.label}
+                  {tag.name}
                 </Button>
               ))}
             </div>
@@ -501,6 +592,7 @@ export default function PosPage() {
               <div className="space-y-1">
                 <span className="text-sm">Phí hộp (VND)</span>
                 <CurrencyInput value={packagingFee} onValueChange={setPackagingFee} />
+                <p className="text-xs text-slate-500">Phí hộp cho đơn hàng này</p>
               </div>
               <div className="space-y-1">
                 <span className="text-sm">Giảm giá (VND)</span>

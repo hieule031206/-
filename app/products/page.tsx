@@ -52,6 +52,8 @@ type MasterProduct = {
   prices: { store: number; shopee: number; tiktok: number; facebook: number };
   status: "active" | "inactive";
   trang_thai: "dang_ban" | "ngung_ban";
+  tags: { id: number; name: string }[];
+  tagIds: number[];
 };
 
 const defaultForm: MasterProduct = {
@@ -68,6 +70,8 @@ const defaultForm: MasterProduct = {
   prices: { store: 0, shopee: 0, tiktok: 0, facebook: 0 },
   status: "active",
   trang_thai: "dang_ban",
+  tags: [],
+  tagIds: [],
 };
 
 function productToForm(p: MasterProduct): MasterProduct {
@@ -82,6 +86,9 @@ export default function ProductsPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [form, setForm] = useState<MasterProduct>(defaultForm);
   const [saving, setSaving] = useState(false);
+  const [tags, setTags] = useState<{ id: number; name: string }[]>([]);
+  const [tagSearch, setTagSearch] = useState("");
+  const [showTagDropdown, setShowTagDropdown] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,7 +104,15 @@ export default function ProductsPage() {
       setProducts([...byId.values()]);
     };
 
+    const loadTags = async () => {
+      const res = await fetch("/api/tags", { cache: "no-store" });
+      if (!res.ok || cancelled) return;
+      const rows = (await res.json()) as { id: number; name: string }[];
+      setTags(rows);
+    };
+
     void loadProducts();
+    void loadTags();
     const timer = setInterval(() => {
       void loadProducts();
     }, 5000);
@@ -179,6 +194,7 @@ export default function ProductsPage() {
         priceTiktok: form.prices.tiktok,
         priceFacebook: form.prices.facebook,
         status: form.status === "inactive" ? "INACTIVE" : "ACTIVE",
+        tagIds: form.tagIds,
       };
 
       if (dialogMode === "add") {
@@ -296,6 +312,94 @@ export default function ProductsPage() {
             />
           </div>
         )}
+      </div>
+
+      <div className="space-y-3">
+        <h4 className="text-sm font-semibold text-slate-700">Tags</h4>
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {form.tags.map((tag) => (
+              <Badge key={tag.id} variant="secondary" className="cursor-pointer">
+                {tag.name}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForm((prev) => ({
+                      ...prev,
+                      tags: prev.tags.filter((t) => t.id !== tag.id),
+                      tagIds: (prev.tagIds || []).filter((id) => id !== tag.id),
+                    }));
+                  }}
+                  className="ml-1 hover:text-red-500"
+                >
+                  ×
+                </button>
+              </Badge>
+            ))}
+          </div>
+          <div className="relative">
+            <Input
+              placeholder="Tìm hoặc tạo tag mới..."
+              value={tagSearch}
+              onChange={(e) => {
+                setTagSearch(e.target.value);
+                setShowTagDropdown(true);
+              }}
+              onFocus={() => setShowTagDropdown(true)}
+              onBlur={() => setTimeout(() => setShowTagDropdown(false), 200)}
+            />
+            {showTagDropdown && tagSearch && (
+              <div className="absolute z-10 w-full mt-1 bg-white border rounded-md shadow-lg max-h-60 overflow-auto">
+                {tags
+                  .filter((t) => t.name.toLowerCase().includes(tagSearch.toLowerCase()))
+                  .filter((t) => !(form.tagIds || []).includes(t.id))
+                  .map((tag) => (
+                    <div
+                      key={tag.id}
+                      className="px-3 py-2 hover:bg-slate-100 cursor-pointer"
+                      onMouseDown={() => {
+                        setForm((prev) => ({
+                          ...prev,
+                          tags: [...prev.tags, tag],
+                          tagIds: [...(prev.tagIds || []), tag.id],
+                        }));
+                        setTagSearch("");
+                        setShowTagDropdown(false);
+                      }}
+                    >
+                      {tag.name}
+                    </div>
+                  ))}
+                {!tags.some((t) => t.name.toLowerCase() === tagSearch.toLowerCase()) && (
+                  <div
+                    className="px-3 py-2 hover:bg-slate-100 cursor-pointer text-blue-600"
+                    onMouseDown={async () => {
+                      const res = await fetch("/api/tags", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ name: tagSearch }),
+                      });
+                      if (res.ok) {
+                        const newTag = (await res.json()) as { id: number; name: string };
+                        setTags((prev) => [...prev, newTag]);
+                        setForm((prev) => ({
+                          ...prev,
+                          tags: [...prev.tags, newTag],
+                          tagIds: [...(prev.tagIds || []), newTag.id],
+                        }));
+                        setTagSearch("");
+                        setShowTagDropdown(false);
+                        toast.success("Đã tạo tag mới.");
+                      }
+                    }}
+                  >
+                    Tạo tag "{tagSearch}"
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="space-y-3">

@@ -53,6 +53,23 @@ export async function GET() {
     .in("id_san_pham", productIds.length ? productIds : [-1]);
   if (priceErr) return NextResponse.json({ message: priceErr.message }, { status: 500 });
 
+  // Fetch product tags
+  const { data: productTags, error: tagErr } = await sb
+    .from("san_pham_tags")
+    .select("id_san_pham, id_tag, tags!inner(id, ten_tag)")
+    .in("id_san_pham", productIds.length ? productIds : [-1]);
+  if (tagErr) return NextResponse.json({ message: tagErr.message }, { status: 500 });
+
+  const tagsByProduct = new Map<number, { id: number; name: string }[]>();
+  for (const pt of productTags ?? []) {
+    const pid = Number(pt.id_san_pham);
+    if (!tagsByProduct.has(pid)) tagsByProduct.set(pid, []);
+    const tag = pt.tags as unknown as { id: number; ten_tag: string } | null;
+    if (tag) {
+      tagsByProduct.get(pid)!.push({ id: tag.id, name: tag.ten_tag });
+    }
+  }
+
   const merged = products.map((p) => {
     const pid = Number(p.id);
     const convRow = convByProduct.get(pid);
@@ -72,6 +89,7 @@ export async function GET() {
       minStock: minStockByProduct.get(pid) ?? 5,
       conversion: conv,
       prices: productPrices,
+      tags: tagsByProduct.get(pid) ?? [],
     };
   });
 

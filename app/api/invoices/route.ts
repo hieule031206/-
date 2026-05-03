@@ -28,7 +28,7 @@ export async function GET() {
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from("hoa_don_ban")
-    .select("id, ngay_tao, trang_thai, tien_hang, giam_gia, phi_san, phi_hop, tong_thanh_toan, loi_nhuan_rong, so_tien_da_thanh_toan, id_kenh, id_khach_hang, id_nguoi_tao, khach_hang:khach_hang(ten_khach_hang), kenh:kenh_ban_hang(ten_kenh)")
+    .select("id, ngay_tao, trang_thai, tien_hang, giam_gia, phi_san, phi_san_thuc_te, phi_hop, tong_thanh_toan, loi_nhuan_rong, so_tien_da_thanh_toan, id_kenh, id_khach_hang, id_nguoi_tao, khach_hang:khach_hang(ten_khach_hang), kenh:kenh_ban_hang(ten_kenh)")
     .order("ngay_tao", { ascending: false })
     .limit(100);
 
@@ -167,6 +167,7 @@ export async function POST(req: Request) {
       giam_gia: giamGia,
       tong_thanh_toan: tongThanhToan,
       phi_san: phiSan,
+      phi_san_thuc_te: Number(channel.phan_tram_phi || 0),
       phi_hop: phiHop,
       loi_nhuan_rong: loiNhuanRong,
       so_tien_da_thanh_toan: amountPaid,

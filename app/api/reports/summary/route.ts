@@ -26,23 +26,28 @@ export async function GET(req: Request) {
   const day = url.searchParams.get("day") ?? "";
   const month = url.searchParams.get("month") ?? "";
   const year = url.searchParams.get("year") ?? "";
+  const channelId = url.searchParams.get("channelId");
 
   const { data: invoices, error: invErr } = await sb
     .from("hoa_don_ban")
-    .select("tong_thanh_toan, phi_san, loi_nhuan_rong, trang_thai, ngay_tao");
+    .select("tong_thanh_toan, phi_san, phi_san_thuc_te, phi_hop, loi_nhuan_rong, trang_thai, ngay_tao, id_kenh");
   if (invErr) return NextResponse.json({ message: invErr.message }, { status: 500 });
 
-  const filteredInvoices = (invoices ?? []).filter((i) =>
-    matchesDate(i.ngay_tao, mode, day, month, year)
-  );
+  const filteredInvoices = (invoices ?? []).filter((i) => {
+    const dateMatch = matchesDate(i.ngay_tao, mode, day, month, year);
+    const channelMatch = !channelId || i.id_kenh === Number(channelId);
+    return dateMatch && channelMatch;
+  });
   const success = filteredInvoices.filter((i) => i.trang_thai !== "da_huy");
 
   const revenue = success.reduce((s, i) => s + Number(i.tong_thanh_toan ?? 0), 0);
   const platformFees = success.reduce((s, i) => s + Number(i.phi_san ?? 0), 0);
-  const netProfit = success.reduce((s, i) => s + Number(i.loi_nhuan_rong ?? 0), 0);
+  const packagingFees = success.reduce((s, i) => s + Number(i.phi_hop ?? 0), 0);
+  const netProfitFromDB = success.reduce((s, i) => s + Number(i.loi_nhuan_rong ?? 0), 0);
 
-  // Gross profit: (Revenue - COGS) = netProfit + platformFees
-  const grossProfit = netProfit + platformFees;
+  // Gross profit: (Revenue - COGS) = loi_nhuan_rong + platformFees + packagingFees
+  // loi_nhuan_rong = (Revenue - COGS) - platformFees - packagingFees
+  const grossProfit = netProfitFromDB + platformFees + packagingFees;
 
   const { data: taxSettings, error: taxErr } = await sb
     .from("cai_dat_he_thong")
@@ -69,19 +74,84 @@ export async function GET(req: Request) {
   // Fetch daily expenses (ad spend and shipping)
   const { data: dailyExpenses, error: expErr } = await sb
     .from("chi_phi_quang_cao")
-    .select("so_tien, phi_van_chuyen_tong, phi_hop_don_vi, ngay_chi_phi");
+    .select("so_tien, phi_van_chuyen_tong, phi_hop_don_vi, ngay_chi_phi, id_kenh");
   if (expErr) return NextResponse.json({ message: expErr.message }, { status: 500 });
 
-  const filteredExpenses = (dailyExpenses ?? []).filter((e) =>
-    matchesDate(e.ngay_chi_phi, mode, day, month, year)
-  );
+  const filteredExpenses = (dailyExpenses ?? []).filter((e) => {
+    const dateMatch = matchesDate(e.ngay_chi_phi, mode, day, month, year);
+    const channelMatch = !channelId || e.id_kenh === Number(channelId);
+    return dateMatch && channelMatch;
+  });
   const totalAdSpend = filteredExpenses.reduce((s, e) => s + Number(e.so_tien ?? 0), 0);
   const totalShipping = filteredExpenses.reduce((s, e) => s + Number(e.phi_van_chuyen_tong ?? 0), 0);
-  const totalBoxFees = filteredExpenses.reduce((s, e) => s + Number(e.phi_hop_don_vi ?? 0), 0);
 
-  // Net Profit = (Revenue - COGS - Channel Fees) - (Daily Ad Spend + Daily Shipping + Daily Box Fees)
-  // Since loi_nhuan_rong already includes Channel Fees deduction, we only subtract daily expenses
-  const adjustedNetProfit = netProfit - totalAdSpend - totalShipping - totalBoxFees;
+  // Calculate total box fees: phi_hop_don_vi is a PER-ORDER rate, multiply by order count
+  // Global Aggregation: Loop through all daily expense entries and multiply each phi_hop_don_vi
+  // by the order count of its respective channel and date, then sum them up
+  const totalBoxFees = (() => {
+    let total = 0;
+
+    // For each filtered expense entry (based on date filter)
+    filteredExpenses.forEach((e) => {
+      const boxFeePerOrder = Number(e.phi_hop_don_vi ?? 0);
+      
+      // Count orders for this specific channel and date
+      const orderCount = success.filter((i) => {
+        const invoiceDate = new Date(i.ngay_tao).toISOString().split('T')[0];
+        
+        // Date matching
+        let dateMatch = false;
+        if (mode === "all") {
+          dateMatch = invoiceDate === e.ngay_chi_phi;
+        } else if (mode === "day" && day) {
+          dateMatch = invoiceDate === day && invoiceDate === e.ngay_chi_phi;
+        } else if (mode === "month" && month) {
+          dateMatch = invoiceDate.substring(0, 7) === month && invoiceDate.substring(0, 7) === e.ngay_chi_phi.substring(0, 7);
+        } else if (mode === "year" && year) {
+          dateMatch = invoiceDate.substring(0, 4) === year && invoiceDate.substring(0, 4) === e.ngay_chi_phi.substring(0, 4);
+        }
+        
+        // Channel matching: if channelId is null, include all channels
+        const channelMatch = !channelId || Number(i.id_kenh) === Number(channelId);
+        
+        return dateMatch && channelMatch;
+      }).length;
+
+      total += boxFeePerOrder * orderCount;
+    });
+
+    return total;
+  })();
+
+  // For net profit calculation, we need to recalculate platformFees using the saved rate (phi_san_thuc_te)
+  // to ensure historical data is protected when channel fees change
+  // Fetch current channel rates for fallback
+  const { data: channels, error: chErr } = await sb
+    .from("kenh_ban_hang")
+    .select("id, phan_tram_phi");
+  if (chErr) return NextResponse.json({ message: chErr.message }, { status: 500 });
+
+  const channelRateById = new Map<number, number>(
+    (channels ?? []).map((ch) => [Number(ch.id), Number(ch.phan_tram_phi ?? 0)])
+  );
+
+  // Recalculate platform fees using saved rate (phi_san_thuc_te) if available, otherwise use current rate
+  const historicalPlatformFees = success.reduce((s, i) => {
+    const savedRate = i.phi_san_thuc_te !== null && i.phi_san_thuc_te !== undefined 
+      ? Number(i.phi_san_thuc_te) 
+      : (channelRateById.get(Number(i.id_kenh)) ?? 0);
+    // Calculate fee based on the rate at time of order
+    // We need the original revenue before fee deduction, which is roughly: tong_thanh_toan + phi_san + phi_hop - giam_gia
+    // For simplicity, we use the stored phi_san as the base and adjust if rates changed
+    // If phi_san_thuc_te differs from current calculation, we adjust
+    const currentRate = channelRateById.get(Number(i.id_kenh)) ?? 0;
+    const originalRevenue = Number(i.tong_thanh_toan) + Number(i.phi_san ?? 0) + Number(i.phi_hop ?? 0);
+    const recalculatedFee = Math.round((originalRevenue * savedRate) / 100);
+    return s + recalculatedFee;
+  }, 0);
+
+  // Net Profit = grossProfit - historicalPlatformFees - totalAdSpend - totalShipping - totalBoxFees
+  const adjustedNetProfit = grossProfit - historicalPlatformFees - totalAdSpend - totalShipping - totalBoxFees;
 
   return NextResponse.json({
     revenue,
