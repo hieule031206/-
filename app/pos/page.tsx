@@ -60,6 +60,55 @@ type CartItem = {
   baseUnit: string;
 };
 
+function ProductCard({
+  product,
+  selectedChannelId,
+  addToCart,
+}: {
+  product: DbProduct;
+  selectedChannelId: number | null;
+  addToCart: (product: DbProduct) => void;
+}) {
+  const handleDoubleTap = useDoubleTap({
+    onDoubleTap: () => addToCart(product),
+    delay: 300,
+  });
+
+  return (
+    <button
+      onClick={handleDoubleTap}
+      onTouchStart={handleDoubleTap}
+      className="text-left select-none touch-manipulation"
+    >
+      <Card className="transition hover:border-orange-300 hover:shadow-sm">
+        <CardContent className="space-y-3 p-4">
+          <div className="h-24 rounded-md border border-dashed bg-slate-50" />
+          <p className="line-clamp-2 min-h-10 font-semibold">{product.name}</p>
+          <p className="text-lg font-bold text-emerald-600">
+            {formatMoneyViWithUnit(
+              selectedChannelId
+                ? (product.prices.find((p) => p.id_kenh === selectedChannelId)
+                    ?.gia_ban ?? 0)
+                : 0,
+            )}
+          </p>
+          <Badge
+            className={
+              product.stock > 10
+                ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
+                : product.stock > 2
+                  ? "bg-orange-100 text-orange-700 hover:bg-orange-100"
+                  : "bg-red-100 text-red-700 hover:bg-red-100"
+            }
+          >
+            Tồn kho: {product.stock} {UNIT_BASE_VI}
+          </Badge>
+        </CardContent>
+      </Card>
+    </button>
+  );
+}
+
 export default function PosPage() {
   const [channels, setChannels] = useState<DbChannel[]>([]);
   const [products, setProducts] = useState<DbProduct[]>([]);
@@ -476,50 +525,14 @@ export default function PosPage() {
 
           <ScrollArea className="min-h-0 flex-1 rounded-md border bg-white p-3 overflow-y-auto -webkit-overflow-scrolling: touch">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-              {filteredProducts.map((product) => {
-                const handleDoubleTap = useDoubleTap({
-                  onDoubleTap: () => addToCart(product),
-                  delay: 300,
-                });
-
-                return (
-                  <button
-                    key={product.id}
-                    onClick={handleDoubleTap}
-                    onTouchStart={handleDoubleTap}
-                    className="text-left select-none touch-manipulation"
-                  >
-                    <Card className="transition hover:border-orange-300 hover:shadow-sm">
-                      <CardContent className="space-y-3 p-4">
-                        <div className="h-24 rounded-md border border-dashed bg-slate-50" />
-                        <p className="line-clamp-2 min-h-10 font-semibold">
-                          {product.name}
-                        </p>
-                        <p className="text-lg font-bold text-emerald-600">
-                          {formatMoneyViWithUnit(
-                            selectedChannelId
-                              ? (product.prices.find(
-                                  (p) => p.id_kenh === selectedChannelId,
-                                )?.gia_ban ?? 0)
-                              : 0,
-                          )}
-                        </p>
-                        <Badge
-                          className={
-                            product.stock > 10
-                              ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
-                              : product.stock > 2
-                                ? "bg-orange-100 text-orange-700 hover:bg-orange-100"
-                                : "bg-red-100 text-red-700 hover:bg-red-100"
-                          }
-                        >
-                          Tồn kho: {product.stock} {UNIT_BASE_VI}
-                        </Badge>
-                      </CardContent>
-                    </Card>
-                  </button>
-                );
-              })}
+              {filteredProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  selectedChannelId={selectedChannelId}
+                  addToCart={addToCart}
+                />
+              ))}
             </div>
           </ScrollArea>
         </CardContent>
