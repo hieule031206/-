@@ -108,28 +108,42 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(
+    null,
+  );
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailData, setDetailData] = useState<InvoiceDetail | null>(null);
   const [payingDebt, setPayingDebt] = useState(false);
   const [payAmount, setPayAmount] = useState(0);
-  const [dateMode, setDateMode] = useState<"all" | "day" | "month" | "year">("all");
+  const [dateMode, setDateMode] = useState<"all" | "day" | "month" | "year">(
+    "all",
+  );
   const [dayFilter, setDayFilter] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
-  const [yearFilter, setYearFilter] = useState(String(new Date().getFullYear()));
+  const [yearFilter, setYearFilter] = useState(
+    String(new Date().getFullYear()),
+  );
   const [channelFilter, setChannelFilter] = useState<number | null>(null);
-  const [dailyFinanceDate, setDailyFinanceDate] = useState(new Date().toISOString().split("T")[0]);
-  const [dailyFinanceChannelId, setDailyFinanceChannelId] = useState<number | null>(null);
+  const [dailyFinanceDate, setDailyFinanceDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
+  const [dailyFinanceChannelId, setDailyFinanceChannelId] = useState<
+    number | null
+  >(null);
   const [dailyAdSpend, setDailyAdSpend] = useState(0);
   const [dailyShippingTotal, setDailyShippingTotal] = useState(0);
   const [dailyBoxFeePerOrder, setDailyBoxFeePerOrder] = useState(0);
   const [dailyNote, setDailyNote] = useState("");
   const [dailyExpenses, setDailyExpenses] = useState<DailyExpense[]>([]);
-  const [channels, setChannels] = useState<{ id: number; ten_kenh: string; phan_tram_phi: number }[]>([]);
+  const [channels, setChannels] = useState<
+    { id: number; ten_kenh: string; phan_tram_phi: number }[]
+  >([]);
   const [syncing, setSyncing] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<"CONNECTED" | "DISCONNECTED" | "ERROR">("DISCONNECTED");
+  const [connectionStatus, setConnectionStatus] = useState<
+    "CONNECTED" | "DISCONNECTED" | "ERROR"
+  >("DISCONNECTED");
 
   // Function to fetch orders (used for initial load and manual sync)
   const fetchOrders = async () => {
@@ -149,8 +163,12 @@ export default function OrdersPage() {
           phi_san_thuc_te: r.phi_san_thuc_te,
           createdAt: r.ngay_tao,
           status:
-            r.trang_thai === "da_huy" ? "Đã hủy" : r.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán",
-        }))
+            r.trang_thai === "da_huy"
+              ? "Đã hủy"
+              : r.trang_thai === "cong_no"
+                ? "Còn nợ"
+                : "Đã thanh toán",
+        })),
       );
       toast.success("Đã đồng bộ danh sách đơn hàng");
     } catch (error) {
@@ -178,7 +196,7 @@ export default function OrdersPage() {
           table: "hoa_don_ban",
         },
         (payload) => {
-          console.log("Realtime event received:", payload);
+          // Realtime event received
           switch (payload.eventType) {
             case "INSERT":
               // Add new order to the list
@@ -187,14 +205,19 @@ export default function OrdersPage() {
                 {
                   id: String(newRecord.id),
                   customer: newRecord.khach_hang?.ten_khach_hang || "-",
-                  channel: newRecord.kenh?.ten_kenh || String(newRecord.id_kenh),
+                  channel:
+                    newRecord.kenh?.ten_kenh || String(newRecord.id_kenh),
                   total: Number(newRecord.tong_thanh_toan ?? 0),
                   profit: Number(newRecord.loi_nhuan_rong ?? 0),
                   packagingFee: Number(newRecord.phi_hop ?? 0),
                   phi_san_thuc_te: newRecord.phi_san_thuc_te,
                   createdAt: newRecord.ngay_tao,
                   status:
-                    newRecord.trang_thai === "da_huy" ? "Đã hủy" : newRecord.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán",
+                    newRecord.trang_thai === "da_huy"
+                      ? "Đã hủy"
+                      : newRecord.trang_thai === "cong_no"
+                        ? "Còn nợ"
+                        : "Đã thanh toán",
                 },
                 ...prev,
               ]);
@@ -212,22 +235,28 @@ export default function OrdersPage() {
                         packagingFee: Number(updatedRecord.phi_hop ?? 0),
                         phi_san_thuc_te: updatedRecord.phi_san_thuc_te,
                         status:
-                          updatedRecord.trang_thai === "da_huy" ? "Đã hủy" : updatedRecord.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán",
+                          updatedRecord.trang_thai === "da_huy"
+                            ? "Đã hủy"
+                            : updatedRecord.trang_thai === "cong_no"
+                              ? "Còn nợ"
+                              : "Đã thanh toán",
                       }
-                    : order
-                )
+                    : order,
+                ),
               );
               break;
             case "DELETE":
               // Remove order from the list
               const deletedId = payload.old.id;
-              setOrders((prev) => prev.filter((order) => order.id !== String(deletedId)));
+              setOrders((prev) =>
+                prev.filter((order) => order.id !== String(deletedId)),
+              );
               break;
           }
-        }
+        },
       )
       .subscribe((status) => {
-        console.log("Realtime subscription status:", status);
+        // Realtime subscription status
         if (status === "SUBSCRIBED") {
           setConnectionStatus("CONNECTED");
         } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
@@ -236,7 +265,7 @@ export default function OrdersPage() {
       });
 
     return () => {
-      console.log("Cleaning up Realtime subscription");
+      // Cleaning up Realtime subscription
       supabase.removeChannel(channel);
     };
   }, []);
@@ -246,7 +275,11 @@ export default function OrdersPage() {
     (async () => {
       const res = await fetch("/api/channels", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as { id: number; ten_kenh: string; phan_tram_phi: number }[];
+      const data = (await res.json()) as {
+        id: number;
+        ten_kenh: string;
+        phan_tram_phi: number;
+      }[];
       if (cancelled) return;
       setChannels(data);
     })();
@@ -295,7 +328,9 @@ export default function OrdersPage() {
         channelId: String(dailyFinanceChannelId),
         date: dailyFinanceDate,
       });
-      const res = await fetch(`/api/daily-expenses?${qs.toString()}`, { cache: "no-store" });
+      const res = await fetch(`/api/daily-expenses?${qs.toString()}`, {
+        cache: "no-store",
+      });
       if (res.ok) {
         const data = (await res.json()) as DailyExpense[];
         if (!cancelled && data.length > 0) {
@@ -329,7 +364,9 @@ export default function OrdersPage() {
   const saveDailyExpense = async () => {
     // Use global filter values if daily finance values are not set
     const channelId = dailyFinanceChannelId || channelFilter;
-    const date = dailyFinanceDate || (dateMode === "day" ? dayFilter : new Date().toISOString().split("T")[0]);
+    const date =
+      dailyFinanceDate ||
+      (dateMode === "day" ? dayFilter : new Date().toISOString().split("T")[0]);
 
     if (!channelId || !date) {
       toast.error("Vui lòng chọn kênh và ngày trong bộ lọc.");
@@ -349,7 +386,9 @@ export default function OrdersPage() {
       }),
     });
     if (!res.ok) {
-      const data = (await res.json().catch(() => null)) as { message?: string } | null;
+      const data = (await res.json().catch(() => null)) as {
+        message?: string;
+      } | null;
       toast.error(data?.message || "Lưu chi phí ngày thất bại.");
       return;
     }
@@ -367,7 +406,9 @@ export default function OrdersPage() {
       const monthValue = `${yyyy}-${mm}`;
 
       const textOk =
-        !q || order.id.toLowerCase().includes(q) || order.customer.toLowerCase().includes(q);
+        !q ||
+        order.id.toLowerCase().includes(q) ||
+        order.customer.toLowerCase().includes(q);
       const dateOk =
         dateMode === "all"
           ? true
@@ -378,26 +419,40 @@ export default function OrdersPage() {
               : !yearFilter || yearFilter === yyyy;
       const channelOk =
         !channelFilter ||
-        channels.some((ch) => ch.id === channelFilter && ch.ten_kenh === order.channel);
+        channels.some(
+          (ch) => ch.id === channelFilter && ch.ten_kenh === order.channel,
+        );
       return textOk && dateOk && channelOk;
     });
-  }, [orders, searchTerm, dateMode, dayFilter, monthFilter, yearFilter, channelFilter, channels]);
+  }, [
+    orders,
+    searchTerm,
+    dateMode,
+    dayFilter,
+    monthFilter,
+    yearFilter,
+    channelFilter,
+    channels,
+  ]);
 
   const summary = useMemo(() => {
     const active = filteredOrders.filter((o) => o.status !== "Đã hủy");
     const totalRevenue = active.reduce((s, o) => s + o.total, 0);
     const totalProfit = active.reduce((s, o) => s + Number(o.profit || 0), 0);
-    const totalPackagingFees = active.reduce((s, o) => s + Number(o.packagingFee || 0), 0);
-    
+    const totalPackagingFees = active.reduce(
+      (s, o) => s + Number(o.packagingFee || 0),
+      0,
+    );
+
     // Calculate total expenses for the selected filter from chi_phi_quang_cao table
     let totalAdSpend = 0;
     let totalShipping = 0;
-    
+
     // Filter expenses based on global filter
     const filteredExpenses = dailyExpenses.filter((exp) => {
       const expDate = exp.ngay_chi_phi;
       const expChannelId = exp.id_kenh;
-      
+
       // Date filter
       let dateMatch = false;
       if (dateMode === "all") {
@@ -411,15 +466,21 @@ export default function OrdersPage() {
         const expYear = expDate.substring(0, 4);
         dateMatch = expYear === yearFilter;
       }
-      
+
       // Channel filter
       const channelMatch = !channelFilter || expChannelId === channelFilter;
-      
+
       return dateMatch && channelMatch;
     });
-    
-    totalAdSpend = filteredExpenses.reduce((s, e) => s + Number(e.so_tien || 0), 0);
-    totalShipping = filteredExpenses.reduce((s, e) => s + Number(e.phi_van_chuyen_tong || 0), 0);
+
+    totalAdSpend = filteredExpenses.reduce(
+      (s, e) => s + Number(e.so_tien || 0),
+      0,
+    );
+    totalShipping = filteredExpenses.reduce(
+      (s, e) => s + Number(e.phi_van_chuyen_tong || 0),
+      0,
+    );
 
     // Calculate total box fees: phi_hop_don_vi is a PER-ORDER rate, multiply by order count
     // Global Aggregation: Loop through all daily expense entries and multiply each phi_hop_don_vi
@@ -430,12 +491,14 @@ export default function OrdersPage() {
       // For each filtered expense entry (based on date filter)
       filteredExpenses.forEach((e) => {
         const boxFeePerOrder = Number(e.phi_hop_don_vi ?? 0);
-        
+
         // Count orders for this specific channel and date
         const orderCount = active.filter((o) => {
-          const orderDate = new Date(o.createdAt).toISOString().split('T')[0];
-          const orderChannel = channels.find(ch => ch.ten_kenh === o.channel)?.id;
-          
+          const orderDate = new Date(o.createdAt).toISOString().split("T")[0];
+          const orderChannel = channels.find(
+            (ch) => ch.ten_kenh === o.channel,
+          )?.id;
+
           // Date matching
           let dateMatch = false;
           if (dateMode === "all") {
@@ -443,14 +506,19 @@ export default function OrdersPage() {
           } else if (dateMode === "day" && dayFilter) {
             dateMatch = orderDate === dayFilter && orderDate === e.ngay_chi_phi;
           } else if (dateMode === "month" && monthFilter) {
-            dateMatch = orderDate.substring(0, 7) === monthFilter && orderDate.substring(0, 7) === e.ngay_chi_phi.substring(0, 7);
+            dateMatch =
+              orderDate.substring(0, 7) === monthFilter &&
+              orderDate.substring(0, 7) === e.ngay_chi_phi.substring(0, 7);
           } else if (dateMode === "year" && yearFilter) {
-            dateMatch = orderDate.substring(0, 4) === yearFilter && orderDate.substring(0, 4) === e.ngay_chi_phi.substring(0, 4);
+            dateMatch =
+              orderDate.substring(0, 4) === yearFilter &&
+              orderDate.substring(0, 4) === e.ngay_chi_phi.substring(0, 4);
           }
-          
+
           // Channel matching: if channelFilter is null, include all channels
-          const channelMatch = !channelFilter || Number(orderChannel) === Number(e.id_kenh);
-          
+          const channelMatch =
+            !channelFilter || Number(orderChannel) === Number(e.id_kenh);
+
           return dateMatch && channelMatch;
         }).length;
 
@@ -460,8 +528,8 @@ export default function OrdersPage() {
       // Fallback: If no saved daily expenses found for the filter, use current input value
       if (filteredExpenses.length === 0 && dailyBoxFeePerOrder > 0) {
         const orderCount = active.filter((o) => {
-          const orderDate = new Date(o.createdAt).toISOString().split('T')[0];
-          
+          const orderDate = new Date(o.createdAt).toISOString().split("T")[0];
+
           // Date matching
           let dateMatch = false;
           if (dateMode === "all") {
@@ -473,11 +541,14 @@ export default function OrdersPage() {
           } else if (dateMode === "year" && yearFilter) {
             dateMatch = orderDate.substring(0, 4) === yearFilter;
           }
-          
+
           // Channel matching
-          const orderChannel = channels.find(ch => ch.ten_kenh === o.channel)?.id;
-          const channelMatch = !channelFilter || Number(orderChannel) === Number(channelFilter);
-          
+          const orderChannel = channels.find(
+            (ch) => ch.ten_kenh === o.channel,
+          )?.id;
+          const channelMatch =
+            !channelFilter || Number(orderChannel) === Number(channelFilter);
+
           return dateMatch && channelMatch;
         }).length;
 
@@ -492,18 +563,31 @@ export default function OrdersPage() {
     // We need to add back channel fees and packaging fee, then subtract all operating expenses
     const totalChannelFees = active.reduce((s, o) => {
       // Use saved phi_san_thuc_te if available (historical data), otherwise fallback to current channel rate
-      const savedFeeRate = o.phi_san_thuc_te !== null && o.phi_san_thuc_te !== undefined ? Number(o.phi_san_thuc_te) : null;
-      const channel = channels.find(ch => ch.ten_kenh === o.channel);
-      const feePercent = savedFeeRate !== null ? savedFeeRate : (channel ? channel.phan_tram_phi || 0 : 0);
-      return s + (Number(o.total) * feePercent / 100);
+      const savedFeeRate =
+        o.phi_san_thuc_te !== null && o.phi_san_thuc_te !== undefined
+          ? Number(o.phi_san_thuc_te)
+          : null;
+      const channel = channels.find((ch) => ch.ten_kenh === o.channel);
+      const feePercent =
+        savedFeeRate !== null
+          ? savedFeeRate
+          : channel
+            ? channel.phan_tram_phi || 0
+            : 0;
+      return s + (Number(o.total) * feePercent) / 100;
     }, 0);
-    
+
     // grossProfit = (Revenue - COGS) = loi_nhuan_rong + channelFees + packagingFees
     const grossProfit = totalProfit + totalChannelFees + totalPackagingFees;
-    
+
     // netProfit = grossProfit - channelFees - adSpend - shipping - boxFees
-    const netProfit = grossProfit - totalChannelFees - totalAdSpend - totalShipping - totalBoxFees;
-    
+    const netProfit =
+      grossProfit -
+      totalChannelFees -
+      totalAdSpend -
+      totalShipping -
+      totalBoxFees;
+
     return {
       totalOrders: active.length,
       totalProfit,
@@ -513,14 +597,25 @@ export default function OrdersPage() {
       totalShipping,
       totalBoxFees: totalBoxFees,
     };
-  }, [filteredOrders, dateMode, dayFilter, monthFilter, yearFilter, channelFilter, dailyExpenses, dailyBoxFeePerOrder]);
+  }, [
+    filteredOrders,
+    dateMode,
+    dayFilter,
+    monthFilter,
+    yearFilter,
+    channelFilter,
+    dailyExpenses,
+    dailyBoxFeePerOrder,
+  ]);
 
   const orderSuggestions = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return [];
     return orders
       .filter(
-        (o) => o.id.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q)
+        (o) =>
+          o.id.toLowerCase().includes(q) ||
+          o.customer.toLowerCase().includes(q),
       )
       .slice(0, 8)
       .map((o) => ({
@@ -534,12 +629,14 @@ export default function OrdersPage() {
   const confirmCancelOrder = () => {
     if (!cancelTargetId) return;
     void (async () => {
-      const res = await fetch(`/api/invoices/${cancelTargetId}/cancel`, { method: "POST" });
+      const res = await fetch(`/api/invoices/${cancelTargetId}/cancel`, {
+        method: "POST",
+      });
       if (res.ok) {
         setOrders((prev) =>
           prev.map((item) =>
-            item.id === cancelTargetId ? { ...item, status: "Đã hủy" } : item
-          )
+            item.id === cancelTargetId ? { ...item, status: "Đã hủy" } : item,
+          ),
         );
       }
       setCancelTargetId(null);
@@ -554,9 +651,13 @@ export default function OrdersPage() {
     setDetailData(null);
 
     void (async () => {
-      const res = await fetch(`/api/invoices/${orderId}`, { cache: "no-store" });
+      const res = await fetch(`/api/invoices/${orderId}`, {
+        cache: "no-store",
+      });
       if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { message?: string } | null;
+        const data = (await res.json().catch(() => null)) as {
+          message?: string;
+        } | null;
         setDetailError(data?.message || "Không tải được chi tiết hóa đơn.");
         setDetailLoading(false);
         return;
@@ -578,7 +679,9 @@ export default function OrdersPage() {
         body: JSON.stringify({ amount: payAmount }),
       });
       if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { message?: string } | null;
+        const data = (await res.json().catch(() => null)) as {
+          message?: string;
+        } | null;
         setDetailError(data?.message || "Không thể thanh toán công nợ.");
         setPayingDebt(false);
         return;
@@ -596,14 +699,18 @@ export default function OrdersPage() {
               debtAmount: data.cong_no,
               status: data.trang_thai,
             }
-          : prev
+          : prev,
       );
       setOrders((prev) =>
         prev.map((item) =>
           item.id === String(detailData.id)
-            ? { ...item, status: data.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán" }
-            : item
-        )
+            ? {
+                ...item,
+                status:
+                  data.trang_thai === "cong_no" ? "Còn nợ" : "Đã thanh toán",
+              }
+            : item,
+        ),
       );
       setPayAmount(data.cong_no);
       setPayingDebt(false);
@@ -643,7 +750,9 @@ export default function OrdersPage() {
         <div className="flex items-center gap-2 text-xs">
           <span className="text-slate-600">Trạng thái kết nối:</span>
           <Badge
-            variant={connectionStatus === "CONNECTED" ? "default" : "destructive"}
+            variant={
+              connectionStatus === "CONNECTED" ? "default" : "destructive"
+            }
             className={
               connectionStatus === "CONNECTED"
                 ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100"
@@ -659,37 +768,49 @@ export default function OrdersPage() {
           <Card className="border-blue-200 bg-blue-50/60">
             <CardContent className="p-3">
               <p className="text-sm text-blue-900">Tổng doanh thu</p>
-              <p className="text-xl font-bold text-blue-700">{formatMoneyViWithUnit(summary.totalRevenue)}</p>
+              <p className="text-xl font-bold text-blue-700">
+                {formatMoneyViWithUnit(summary.totalRevenue)}
+              </p>
             </CardContent>
           </Card>
           <Card className="border-emerald-200 bg-emerald-50/60">
             <CardContent className="p-3">
               <p className="text-sm text-emerald-900">Lợi nhuận ròng</p>
-              <p className="text-xl font-bold text-emerald-700">{formatMoneyViWithUnit(summary.netProfit)}</p>
+              <p className="text-xl font-bold text-emerald-700">
+                {formatMoneyViWithUnit(summary.netProfit)}
+              </p>
             </CardContent>
           </Card>
           <Card className="border-amber-200 bg-amber-50/60">
             <CardContent className="p-3">
               <p className="text-sm text-amber-900">Lãi thu nhập</p>
-              <p className="text-xl font-bold text-amber-700">{formatMoneyViWithUnit(summary.totalProfit)}</p>
+              <p className="text-xl font-bold text-amber-700">
+                {formatMoneyViWithUnit(summary.totalProfit)}
+              </p>
             </CardContent>
           </Card>
           <Card className="border-red-200 bg-red-50/60">
             <CardContent className="p-3">
               <p className="text-sm text-red-900">Tổng phí quảng cáo</p>
-              <p className="text-xl font-bold text-red-700">{formatMoneyViWithUnit(summary.totalAdSpend)}</p>
+              <p className="text-xl font-bold text-red-700">
+                {formatMoneyViWithUnit(summary.totalAdSpend)}
+              </p>
             </CardContent>
           </Card>
           <Card className="border-purple-200 bg-purple-50/60">
             <CardContent className="p-3">
               <p className="text-sm text-purple-900">Tổng phí vận chuyển</p>
-              <p className="text-xl font-bold text-purple-700">{formatMoneyViWithUnit(summary.totalShipping)}</p>
+              <p className="text-xl font-bold text-purple-700">
+                {formatMoneyViWithUnit(summary.totalShipping)}
+              </p>
             </CardContent>
           </Card>
           <Card className="border-orange-200 bg-orange-50/60">
             <CardContent className="p-3">
               <p className="text-sm text-orange-900">Tổng phí hộp/đơn</p>
-              <p className="text-xl font-bold text-orange-700">{formatMoneyViWithUnit(summary.totalBoxFees)}</p>
+              <p className="text-xl font-bold text-orange-700">
+                {formatMoneyViWithUnit(summary.totalBoxFees)}
+              </p>
             </CardContent>
           </Card>
         </div>
@@ -698,22 +819,41 @@ export default function OrdersPage() {
           <CardHeader>
             <CardTitle className="text-base">Quản lý Chi phí Ngày</CardTitle>
             <p className="text-xs text-slate-500">
-              {channelFilter ? `Kênh: ${channels.find(ch => ch.id === channelFilter)?.ten_kenh}` : 'Tất cả kênh'} - {dateMode === 'day' && dayFilter ? `Ngày: ${dayFilter}` : dateMode === 'month' && monthFilter ? `Tháng: ${monthFilter}` : dateMode === 'year' && yearFilter ? `Năm: ${yearFilter}` : 'Tất cả thời gian'}
+              {channelFilter
+                ? `Kênh: ${channels.find((ch) => ch.id === channelFilter)?.ten_kenh}`
+                : "Tất cả kênh"}{" "}
+              -{" "}
+              {dateMode === "day" && dayFilter
+                ? `Ngày: ${dayFilter}`
+                : dateMode === "month" && monthFilter
+                  ? `Tháng: ${monthFilter}`
+                  : dateMode === "year" && yearFilter
+                    ? `Năm: ${yearFilter}`
+                    : "Tất cả thời gian"}
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div className="space-y-1">
                 <Label>Phí quảng cáo (VND)</Label>
-                <CurrencyInput value={dailyAdSpend} onValueChange={setDailyAdSpend} />
+                <CurrencyInput
+                  value={dailyAdSpend}
+                  onValueChange={setDailyAdSpend}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Tổng phí vận chuyển ngày (VND)</Label>
-                <CurrencyInput value={dailyShippingTotal} onValueChange={setDailyShippingTotal} />
+                <CurrencyInput
+                  value={dailyShippingTotal}
+                  onValueChange={setDailyShippingTotal}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Phí hộp/đơn (VND)</Label>
-                <CurrencyInput value={dailyBoxFeePerOrder} onValueChange={setDailyBoxFeePerOrder} />
+                <CurrencyInput
+                  value={dailyBoxFeePerOrder}
+                  onValueChange={setDailyBoxFeePerOrder}
+                />
               </div>
             </div>
             <div className="space-y-1">
@@ -743,79 +883,85 @@ export default function OrdersPage() {
           placeholder="Tìm theo mã hóa đơn hoặc mã khách..."
           emptyHint="Không có hóa đơn khớp."
         />
-        <div className="max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Mã HĐ</TableHead>
-              <TableHead>Khách hàng</TableHead>
-              <TableHead>Ngày</TableHead>
-              <TableHead>Kênh bán</TableHead>
-              <TableHead>Tổng tiền</TableHead>
-              <TableHead>Lãi</TableHead>
-              <TableHead>Trạng thái</TableHead>
-              <TableHead className="text-right">Hành động</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredOrders.map((order) => (
-              <TableRow
-                key={order.id}
-                onDoubleClick={() => openDetailModal(order.id)}
-                className="cursor-pointer"
-              >
-                <TableCell className="font-medium">{order.id}</TableCell>
-                <TableCell>{order.customer}</TableCell>
-                <TableCell>{new Date(order.createdAt).toLocaleDateString("vi-VN")}</TableCell>
-                <TableCell>{order.channel}</TableCell>
-                <TableCell>{formatMoneyViWithUnit(order.total)}</TableCell>
-                <TableCell>{formatMoneyViWithUnit(order.profit)}</TableCell>
-                <TableCell>
-                  <Badge
-                    className={
-                      order.status === "Đã thanh toán"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : order.status === "Còn nợ"
-                          ? "bg-amber-100 text-amber-700"
-                          : "bg-red-100 text-red-700"
-                    }
-                  >
-                    {order.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-100">
-                      <span className="sr-only">Mở menu thao tác</span>
-                        <MoreHorizontal className="h-4 w-4" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        className="text-red-600 focus:text-red-700"
-                        onClick={() => setCancelTargetId(order.id)}
-                        disabled={order.status === "Đã hủy"}
-                      >
-                        Hủy đơn
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
+        <div className="max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border -webkit-overflow-scrolling: touch">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Mã HĐ</TableHead>
+                <TableHead>Khách hàng</TableHead>
+                <TableHead>Ngày</TableHead>
+                <TableHead>Kênh bán</TableHead>
+                <TableHead>Tổng tiền</TableHead>
+                <TableHead>Lãi</TableHead>
+                <TableHead>Trạng thái</TableHead>
+                <TableHead className="text-right">Hành động</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {filteredOrders.map((order) => (
+                <TableRow
+                  key={order.id}
+                  onDoubleClick={() => openDetailModal(order.id)}
+                  className="cursor-pointer"
+                >
+                  <TableCell className="font-medium">{order.id}</TableCell>
+                  <TableCell>{order.customer}</TableCell>
+                  <TableCell>
+                    {new Date(order.createdAt).toLocaleDateString("vi-VN")}
+                  </TableCell>
+                  <TableCell>{order.channel}</TableCell>
+                  <TableCell>{formatMoneyViWithUnit(order.total)}</TableCell>
+                  <TableCell>{formatMoneyViWithUnit(order.profit)}</TableCell>
+                  <TableCell>
+                    <Badge
+                      className={
+                        order.status === "Đã thanh toán"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : order.status === "Còn nợ"
+                            ? "bg-amber-100 text-amber-700"
+                            : "bg-red-100 text-red-700"
+                      }
+                    >
+                      {order.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-100">
+                        <span className="sr-only">Mở menu thao tác</span>
+                        <MoreHorizontal className="h-4 w-4" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          className="text-red-600 focus:text-red-700"
+                          onClick={() => setCancelTargetId(order.id)}
+                          disabled={order.status === "Đã hủy"}
+                        >
+                          Hủy đơn
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
 
-        <AlertDialog open={Boolean(cancelTargetId)} onOpenChange={(open) => !open && setCancelTargetId(null)}>
+        <AlertDialog
+          open={Boolean(cancelTargetId)}
+          onOpenChange={(open) => !open && setCancelTargetId(null)}
+        >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Xác nhận hủy đơn hàng</AlertDialogTitle>
               <AlertDialogDescription>
-                Bạn có chắc muốn hủy đơn <span className="font-semibold">{cancelTargetId}</span> không?
+                Bạn có chắc muốn hủy đơn{" "}
+                <span className="font-semibold">{cancelTargetId}</span> không?
                 Thao tác này không thể hoàn tác.
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter>
+            <AlertDialogFooter className="sticky bottom-0 bg-white border-t pt-4 pb-4 sm:pb-0 print:hidden">
               <AlertDialogCancel>Đóng</AlertDialogCancel>
               <AlertDialogAction
                 onClick={confirmCancelOrder}
@@ -843,13 +989,20 @@ export default function OrdersPage() {
             <DialogHeader className="print:hidden">
               <DialogTitle>Chi tiết hóa đơn</DialogTitle>
               <DialogDescription>
-                Nhấp đúp vào một dòng để xem thông tin chi tiết hóa đơn và sản phẩm.
+                Nhấp đúp vào một dòng để xem thông tin chi tiết hóa đơn và sản
+                phẩm.
               </DialogDescription>
             </DialogHeader>
 
-            {detailLoading && <p className="text-sm text-muted-foreground">Đang tải chi tiết hóa đơn...</p>}
+            {detailLoading && (
+              <p className="text-sm text-muted-foreground">
+                Đang tải chi tiết hóa đơn...
+              </p>
+            )}
 
-            {detailError && !detailLoading && <p className="text-sm text-red-600">{detailError}</p>}
+            {detailError && !detailLoading && (
+              <p className="text-sm text-red-600">{detailError}</p>
+            )}
 
             {detailData && !detailLoading && (
               <div id="invoice-print-content" className="space-y-4">
@@ -865,14 +1018,16 @@ export default function OrdersPage() {
 
                 <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                   <p>
-                    <span className="font-semibold">Mã hóa đơn:</span> {detailData.id}
+                    <span className="font-semibold">Mã hóa đơn:</span>{" "}
+                    {detailData.id}
                   </p>
                   <p>
                     <span className="font-semibold">Ngày:</span>{" "}
                     {new Date(detailData.date).toLocaleString("vi-VN")}
                   </p>
                   <p>
-                    <span className="font-semibold">Khách hàng:</span> {detailData.customerName}
+                    <span className="font-semibold">Khách hàng:</span>{" "}
+                    {detailData.customerName}
                   </p>
                   <p>
                     <span className="font-semibold">Tổng tiền:</span>{" "}
@@ -882,14 +1037,20 @@ export default function OrdersPage() {
                     <span className="font-semibold">Đã thanh toán:</span>{" "}
                     {formatMoneyViWithUnit(detailData.amountPaid)}
                   </p>
-                  <p className={detailData.debtAmount > 0 ? "font-semibold text-red-600" : "font-semibold text-emerald-700"}>
+                  <p
+                    className={
+                      detailData.debtAmount > 0
+                        ? "font-semibold text-red-600"
+                        : "font-semibold text-emerald-700"
+                    }
+                  >
                     {detailData.debtAmount > 0
                       ? `Còn nợ: ${formatMoneyViWithUnit(detailData.debtAmount)}`
                       : "Đã thanh toán đủ"}
                   </p>
                 </div>
 
-                <div className="max-h-80 overflow-auto rounded-md border">
+                <div className="max-h-80 overflow-auto rounded-md border -webkit-overflow-scrolling: touch">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -909,8 +1070,12 @@ export default function OrdersPage() {
                               {item.saleUnit ?? "Cái"}
                             </span>
                           </TableCell>
-                          <TableCell>{formatMoneyViWithUnit(item.unitPrice)}</TableCell>
-                          <TableCell>{formatMoneyViWithUnit(item.subtotal)}</TableCell>
+                          <TableCell>
+                            {formatMoneyViWithUnit(item.unitPrice)}
+                          </TableCell>
+                          <TableCell>
+                            {formatMoneyViWithUnit(item.subtotal)}
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -949,11 +1114,14 @@ export default function OrdersPage() {
               </div>
             )}
 
-            {!detailLoading && !detailError && !detailData && selectedInvoiceId && (
-              <p className="text-sm text-muted-foreground">
-                Không có dữ liệu chi tiết cho hóa đơn {selectedInvoiceId}.
-              </p>
-            )}
+            {!detailLoading &&
+              !detailError &&
+              !detailData &&
+              selectedInvoiceId && (
+                <p className="text-sm text-muted-foreground">
+                  Không có dữ liệu chi tiết cho hóa đơn {selectedInvoiceId}.
+                </p>
+              )}
           </DialogContent>
         </Dialog>
 

@@ -83,7 +83,9 @@ export default function ProductsPage() {
   const [dialogMode, setDialogMode] = useState<"add" | "edit">("add");
   const [products, setProducts] = useState<MasterProduct[]>([]);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "inactive"
+  >("all");
   const [form, setForm] = useState<MasterProduct>(defaultForm);
   const [saving, setSaving] = useState(false);
   const [tags, setTags] = useState<{ id: number; name: string }[]>([]);
@@ -130,7 +132,8 @@ export default function ProductsPage() {
         !q ||
         item.name.toLowerCase().includes(q) ||
         item.sku.toLowerCase().includes(q);
-      const matchStatus = statusFilter === "all" ? true : item.status === statusFilter;
+      const matchStatus =
+        statusFilter === "all" ? true : item.status === statusFilter;
       return matchSearch && matchStatus;
     });
   }, [products, search, statusFilter]);
@@ -141,8 +144,7 @@ export default function ProductsPage() {
     return products
       .filter(
         (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
+          p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q),
       )
       .slice(0, 8)
       .map((p) => ({
@@ -204,7 +206,9 @@ export default function ProductsPage() {
           body: JSON.stringify(body),
         });
         if (!res.ok) {
-          const data = (await res.json().catch(() => null)) as { message?: string } | null;
+          const data = (await res.json().catch(() => null)) as {
+            message?: string;
+          } | null;
           toast.error(data?.message || "Lưu sản phẩm thất bại.");
           setSaving(false);
           return;
@@ -222,13 +226,17 @@ export default function ProductsPage() {
           body: JSON.stringify(body),
         });
         if (!res.ok) {
-          const data = (await res.json().catch(() => null)) as { message?: string } | null;
+          const data = (await res.json().catch(() => null)) as {
+            message?: string;
+          } | null;
           toast.error(data?.message || "Cập nhật sản phẩm thất bại.");
           setSaving(false);
           return;
         }
         const updated = (await res.json()) as MasterProduct;
-        setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        setProducts((prev) =>
+          prev.map((p) => (p.id === updated.id ? updated : p)),
+        );
         toast.success("Đã cập nhật sản phẩm.");
       }
 
@@ -240,14 +248,18 @@ export default function ProductsPage() {
   const formFields = (
     <>
       <div className="space-y-3">
-        <h4 className="text-sm font-semibold text-slate-700">Thông tin chung</h4>
+        <h4 className="text-sm font-semibold text-slate-700">
+          Thông tin chung
+        </h4>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="space-y-1.5 md:col-span-3">
             <Label htmlFor="imageUrl">Image URL</Label>
             <Input
               id="imageUrl"
               value={form.imageUrl}
-              onChange={(e) => setForm((prev) => ({ ...prev, imageUrl: e.target.value }))}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, imageUrl: e.target.value }))
+              }
               placeholder="https://..."
             />
           </div>
@@ -256,7 +268,9 @@ export default function ProductsPage() {
             <Input
               id="name"
               value={form.name}
-              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, name: e.target.value }))
+              }
               placeholder="Ví dụ: Máy khoan Bosch GSB 550"
             />
           </div>
@@ -265,7 +279,9 @@ export default function ProductsPage() {
             <Input
               id="sku"
               value={form.sku}
-              onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value }))}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, sku: e.target.value }))
+              }
               placeholder="BK-001"
             />
           </div>
@@ -273,10 +289,14 @@ export default function ProductsPage() {
       </div>
 
       <div className="space-y-3">
-        <h4 className="text-sm font-semibold text-slate-700">Thiết lập đơn vị</h4>
+        <h4 className="text-sm font-semibold text-slate-700">
+          Thiết lập đơn vị
+        </h4>
         <p className="text-sm text-slate-600">
-          Đơn vị tồn kho cố định: <span className="font-medium">{UNIT_BASE_VI}</span>. Có thể bán theo{" "}
-          <span className="font-medium">{UNIT_BOX_VI}</span> nếu bật quy đổi bên dưới.
+          Đơn vị tồn kho cố định:{" "}
+          <span className="font-medium">{UNIT_BASE_VI}</span>. Có thể bán theo{" "}
+          <span className="font-medium">{UNIT_BOX_VI}</span> nếu bật quy đổi bên
+          dưới.
         </p>
         <div className="flex items-center gap-2 rounded-md border p-3">
           <Checkbox
@@ -290,7 +310,9 @@ export default function ProductsPage() {
               }))
             }
           />
-          <Label htmlFor="hasConversion">Cho phép bán theo {UNIT_BOX_VI} (quy đổi sang {UNIT_BASE_VI})</Label>
+          <Label htmlFor="hasConversion">
+            Cho phép bán theo {UNIT_BOX_VI} (quy đổi sang {UNIT_BASE_VI})
+          </Label>
         </div>
         {form.hasConversionUnit && (
           <div className="space-y-1.5 md:max-w-sm">
@@ -319,7 +341,11 @@ export default function ProductsPage() {
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
             {form.tags.map((tag) => (
-              <Badge key={tag.id} variant="secondary" className="cursor-pointer">
+              <Badge
+                key={tag.id}
+                variant="secondary"
+                className="cursor-pointer"
+              >
                 {tag.name}
                 <button
                   type="button"
@@ -351,7 +377,9 @@ export default function ProductsPage() {
             {showTagDropdown && tagSearch && (
               <div className="absolute z-10 w-full mt-1 bg-white border rounded-md shadow-lg max-h-60 overflow-auto">
                 {tags
-                  .filter((t) => t.name.toLowerCase().includes(tagSearch.toLowerCase()))
+                  .filter((t) =>
+                    t.name.toLowerCase().includes(tagSearch.toLowerCase()),
+                  )
                   .filter((t) => !(form.tagIds || []).includes(t.id))
                   .map((tag) => (
                     <div
@@ -370,7 +398,9 @@ export default function ProductsPage() {
                       {tag.name}
                     </div>
                   ))}
-                {!tags.some((t) => t.name.toLowerCase() === tagSearch.toLowerCase()) && (
+                {!tags.some(
+                  (t) => t.name.toLowerCase() === tagSearch.toLowerCase(),
+                ) && (
                   <div
                     className="px-3 py-2 hover:bg-slate-100 cursor-pointer text-blue-600"
                     onMouseDown={async () => {
@@ -380,7 +410,10 @@ export default function ProductsPage() {
                         body: JSON.stringify({ name: tagSearch }),
                       });
                       if (res.ok) {
-                        const newTag = (await res.json()) as { id: number; name: string };
+                        const newTag = (await res.json()) as {
+                          id: number;
+                          name: string;
+                        };
                         setTags((prev) => [...prev, newTag]);
                         setForm((prev) => ({
                           ...prev,
@@ -403,7 +436,9 @@ export default function ProductsPage() {
       </div>
 
       <div className="space-y-3">
-        <h4 className="text-sm font-semibold text-slate-700">Giá bán đa kênh (VND)</h4>
+        <h4 className="text-sm font-semibold text-slate-700">
+          Giá bán đa kênh (VND)
+        </h4>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="priceStore">Giá Cửa hàng</Label>
@@ -461,7 +496,9 @@ export default function ProductsPage() {
       </div>
 
       <div className="space-y-3">
-        <h4 className="text-sm font-semibold text-slate-700">Tồn kho và giá vốn</h4>
+        <h4 className="text-sm font-semibold text-slate-700">
+          Tồn kho và giá vốn
+        </h4>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="mac">MAC (giá vốn, VND)</Label>
@@ -493,7 +530,9 @@ export default function ProductsPage() {
         <Label>Trạng thái</Label>
         <Select
           value={form.status}
-          onValueChange={(v) => setForm((prev) => ({ ...prev, status: v as "active" | "inactive" }))}
+          onValueChange={(v) =>
+            setForm((prev) => ({ ...prev, status: v as "active" | "inactive" }))
+          }
           items={[
             { value: "active", label: "Đang bán" },
             { value: "inactive", label: "Ngưng bán" },
@@ -526,29 +565,39 @@ export default function ProductsPage() {
                 if (!o) closeDialog();
               }}
             >
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-              <DialogHeader>
-                <DialogTitle>
-                  {dialogMode === "add" ? "Thêm sản phẩm mới" : "Sửa sản phẩm"}
-                </DialogTitle>
-                <DialogDescription>
-                  {dialogMode === "add"
-                    ? "Nhập đầy đủ thông tin để khởi tạo hàng hóa và giá bán đa kênh."
-                    : "Cập nhật thông tin sản phẩm và đồng bộ lên hệ thống."}
-                </DialogDescription>
-              </DialogHeader>
+              <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                <DialogHeader>
+                  <DialogTitle>
+                    {dialogMode === "add"
+                      ? "Thêm sản phẩm mới"
+                      : "Sửa sản phẩm"}
+                  </DialogTitle>
+                  <DialogDescription>
+                    {dialogMode === "add"
+                      ? "Nhập đầy đủ thông tin để khởi tạo hàng hóa và giá bán đa kênh."
+                      : "Cập nhật thông tin sản phẩm và đồng bộ lên hệ thống."}
+                  </DialogDescription>
+                </DialogHeader>
 
-              <div className="space-y-5">{formFields}</div>
+                <div className="space-y-5">{formFields}</div>
 
-              <DialogFooter>
-                <Button variant="outline" type="button" onClick={closeDialog}>
-                  Hủy
-                </Button>
-                <Button type="button" onClick={submitProduct} disabled={saving}>
-                  {saving ? "Đang lưu..." : dialogMode === "add" ? "Lưu sản phẩm" : "Cập nhật"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
+                <DialogFooter className="sticky bottom-0 bg-white border-t pt-4 pb-4 sm:pb-0">
+                  <Button variant="outline" type="button" onClick={closeDialog}>
+                    Hủy
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={submitProduct}
+                    disabled={saving}
+                  >
+                    {saving
+                      ? "Đang lưu..."
+                      : dialogMode === "add"
+                        ? "Lưu sản phẩm"
+                        : "Cập nhật"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
             </Dialog>
           </div>
         </div>
@@ -566,7 +615,9 @@ export default function ProductsPage() {
           />
           <Select
             value={statusFilter}
-            onValueChange={(v) => setStatusFilter(v as "all" | "active" | "inactive")}
+            onValueChange={(v) =>
+              setStatusFilter(v as "all" | "active" | "inactive")
+            }
             items={[
               { value: "all", label: "Tất cả" },
               { value: "active", label: "Đang bán" },
@@ -586,7 +637,7 @@ export default function ProductsPage() {
       </CardHeader>
 
       <CardContent>
-        <div className="max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border">
+        <div className="max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border -webkit-overflow-scrolling: touch">
           <Table>
             <TableHeader>
               <TableRow>
@@ -613,10 +664,18 @@ export default function ProductsPage() {
                   <TableCell>{item.name}</TableCell>
                   <TableCell>
                     <Badge
-                      variant={item.trang_thai === "dang_ban" ? "default" : "secondary"}
-                      className={item.trang_thai === "dang_ban" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-700"}
+                      variant={
+                        item.trang_thai === "dang_ban" ? "default" : "secondary"
+                      }
+                      className={
+                        item.trang_thai === "dang_ban"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "bg-slate-100 text-slate-700"
+                      }
                     >
-                      {item.trang_thai === "dang_ban" ? "Đang bán" : "Ngừng bán"}
+                      {item.trang_thai === "dang_ban"
+                        ? "Đang bán"
+                        : "Ngừng bán"}
                     </Badge>
                   </TableCell>
                   <TableCell>
@@ -624,7 +683,8 @@ export default function ProductsPage() {
                       <p>{item.baseUnit}</p>
                       {item.hasConversionUnit && (
                         <p className="text-xs text-slate-500">
-                          1 {item.convertedUnitName} = {item.conversionRatio} {item.baseUnit}
+                          1 {item.convertedUnitName} = {item.conversionRatio}{" "}
+                          {item.baseUnit}
                         </p>
                       )}
                     </div>
@@ -645,14 +705,27 @@ export default function ProductsPage() {
                   <TableCell>{formatMoneyViWithUnit(item.mac)}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
-                      <Badge variant="outline">CH: {formatMoneyViWithUnit(item.prices.store)}</Badge>
-                      <Badge variant="outline">Shopee: {formatMoneyViWithUnit(item.prices.shopee)}</Badge>
-                      <Badge variant="outline">Tiktok: {formatMoneyViWithUnit(item.prices.tiktok)}</Badge>
-                      <Badge variant="outline">Facebook: {formatMoneyViWithUnit(item.prices.facebook)}</Badge>
+                      <Badge variant="outline">
+                        CH: {formatMoneyViWithUnit(item.prices.store)}
+                      </Badge>
+                      <Badge variant="outline">
+                        Shopee: {formatMoneyViWithUnit(item.prices.shopee)}
+                      </Badge>
+                      <Badge variant="outline">
+                        Tiktok: {formatMoneyViWithUnit(item.prices.tiktok)}
+                      </Badge>
+                      <Badge variant="outline">
+                        Facebook: {formatMoneyViWithUnit(item.prices.facebook)}
+                      </Badge>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Button size="sm" variant="outline" type="button" onClick={() => openEdit(item)}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      onClick={() => openEdit(item)}
+                    >
                       <Pencil className="mr-1 h-3.5 w-3.5" />
                       Sửa
                     </Button>

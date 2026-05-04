@@ -117,7 +117,9 @@ type InvoiceDetail = {
 
 export default function InventoryPage() {
   const [stockProducts, setStockProducts] = useState<StockProduct[]>([]);
-  const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string }>>([]);
+  const [suppliers, setSuppliers] = useState<
+    Array<{ id: number; name: string }>
+  >([]);
   const [ledgerRows, setLedgerRows] = useState<LedgerRow[]>([]);
   const [receipts, setReceipts] = useState<PurchaseReceipt[]>([]);
 
@@ -127,39 +129,55 @@ export default function InventoryPage() {
   const [supplierSearch, setSupplierSearch] = useState("");
   const [amountPaid, setAmountPaid] = useState(0);
   const [purchaseItems, setPurchaseItems] = useState<PurchaseItem[]>([]);
-  const [historyDateMode, setHistoryDateMode] = useState<"all" | "day" | "month" | "year">("all");
+  const [historyDateMode, setHistoryDateMode] = useState<
+    "all" | "day" | "month" | "year"
+  >("all");
   const [historyDay, setHistoryDay] = useState("");
   const [historyMonth, setHistoryMonth] = useState("");
-  const [historyYear, setHistoryYear] = useState(String(new Date().getFullYear()));
+  const [historyYear, setHistoryYear] = useState(
+    String(new Date().getFullYear()),
+  );
   const [historySupplierId, setHistorySupplierId] = useState("all");
   const [receiptDetailOpen, setReceiptDetailOpen] = useState(false);
-  const [receiptDetail, setReceiptDetail] = useState<ReceiptDetail | null>(null);
+  const [receiptDetail, setReceiptDetail] = useState<ReceiptDetail | null>(
+    null,
+  );
   const [receiptDetailLoading, setReceiptDetailLoading] = useState(false);
   const [receiptPayAmount, setReceiptPayAmount] = useState(0);
   const [payingReceiptDebt, setPayingReceiptDebt] = useState(false);
 
-  const [documentHistory, setDocumentHistory] = useState<DocumentHistoryItem[]>([]);
-  const [documentTypeFilter, setDocumentTypeFilter] = useState<"all" | "import" | "sale" | "cancelled">("all");
+  const [documentHistory, setDocumentHistory] = useState<DocumentHistoryItem[]>(
+    [],
+  );
+  const [documentTypeFilter, setDocumentTypeFilter] = useState<
+    "all" | "import" | "sale" | "cancelled"
+  >("all");
 
   const [invoiceDetailOpen, setInvoiceDetailOpen] = useState(false);
-  const [invoiceDetail, setInvoiceDetail] = useState<InvoiceDetail | null>(null);
+  const [invoiceDetail, setInvoiceDetail] = useState<InvoiceDetail | null>(
+    null,
+  );
   const [invoiceDetailLoading, setInvoiceDetailLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
     const loadInventoryData = async () => {
-      const [supRes, prodRes, ledgerRes, receiptRes, docHistoryRes] = await Promise.all([
-        fetch("/api/partners?type=SUPPLIER", { cache: "no-store" }),
-        fetch("/api/pos/products", { cache: "no-store" }),
-        fetch("/api/inventory/ledger", { cache: "no-store" }),
-        fetch("/api/purchase-orders", { cache: "no-store" }),
-        fetch("/api/inventory/document-history", { cache: "no-store" }),
-      ]);
+      const [supRes, prodRes, ledgerRes, receiptRes, docHistoryRes] =
+        await Promise.all([
+          fetch("/api/partners?type=SUPPLIER", { cache: "no-store" }),
+          fetch("/api/pos/products", { cache: "no-store" }),
+          fetch("/api/inventory/ledger", { cache: "no-store" }),
+          fetch("/api/purchase-orders", { cache: "no-store" }),
+          fetch("/api/inventory/document-history", { cache: "no-store" }),
+        ]);
 
       let supplierRows = suppliers;
       if (!cancelled && supRes.ok) {
-        supplierRows = (await supRes.json()) as Array<{ id: number; name: string }>;
+        supplierRows = (await supRes.json()) as Array<{
+          id: number;
+          name: string;
+        }>;
         setSuppliers(supplierRows);
       }
 
@@ -182,7 +200,7 @@ export default function InventoryPage() {
             currentStock: Number(p.stock),
             minStock: Number(p.minStock ?? 5),
             mac: Number(p.mac),
-          }))
+          })),
         );
       }
 
@@ -204,20 +222,23 @@ export default function InventoryPage() {
             date: r.ngay_tao,
             supplierId: Number(r.id_nha_cung_cap),
             supplierName:
-              supplierRows.find((s) => Number(s.id) === Number(r.id_nha_cung_cap))?.name ??
-              `NCC#${r.id_nha_cung_cap}`,
+              supplierRows.find(
+                (s) => Number(s.id) === Number(r.id_nha_cung_cap),
+              )?.name ?? `NCC#${r.id_nha_cung_cap}`,
             totalAmount: Number(r.tong_tien ?? 0),
             amountPaid: Number(r.so_tien_da_thanh_toan ?? 0),
             debtAmount: Math.max(
               Number(r.tong_tien ?? 0) - Number(r.so_tien_da_thanh_toan ?? 0),
-              0
+              0,
             ),
             status: r.trang_thai,
-          }))
+          })),
         );
       }
       if (!cancelled && docHistoryRes.ok) {
-        setDocumentHistory((await docHistoryRes.json()) as DocumentHistoryItem[]);
+        setDocumentHistory(
+          (await docHistoryRes.json()) as DocumentHistoryItem[],
+        );
       }
     };
 
@@ -258,18 +279,24 @@ export default function InventoryPage() {
   const updatePurchaseItem = (
     productId: string,
     field: "importQty" | "importPrice",
-    value: number
+    value: number,
   ) => {
     setPurchaseItems((prev) =>
       prev.map((item) =>
-        item.productId === productId ? { ...item, [field]: Math.max(0, value || 0) } : item
-      )
+        item.productId === productId
+          ? { ...item, [field]: Math.max(0, value || 0) }
+          : item,
+      ),
     );
   };
 
   const totalImport = useMemo(
-    () => purchaseItems.reduce((sum, item) => sum + item.importQty * item.importPrice, 0),
-    [purchaseItems]
+    () =>
+      purchaseItems.reduce(
+        (sum, item) => sum + item.importQty * item.importPrice,
+        0,
+      ),
+    [purchaseItems],
   );
   const supplierDebt = Math.max(totalImport - amountPaid, 0);
   const filteredProductOptions = useMemo(() => {
@@ -277,8 +304,7 @@ export default function InventoryPage() {
     if (!q) return stockProducts;
     return stockProducts.filter(
       (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q)
+        p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q),
     );
   }, [stockProducts, productSearch]);
 
@@ -288,8 +314,7 @@ export default function InventoryPage() {
     return stockProducts
       .filter(
         (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
+          p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q),
       )
       .slice(0, 8)
       .map((p) => ({
@@ -307,13 +332,14 @@ export default function InventoryPage() {
   }, [suppliers, supplierSearch]);
 
   const supplierSelectItems = useMemo(
-    () => filteredSuppliers.map((s) => ({ value: String(s.id), label: s.name })),
-    [filteredSuppliers]
+    () =>
+      filteredSuppliers.map((s) => ({ value: String(s.id), label: s.name })),
+    [filteredSuppliers],
   );
 
   const productSelectItems = useMemo(
     () => filteredProductOptions.map((p) => ({ value: p.id, label: p.name })),
-    [filteredProductOptions]
+    [filteredProductOptions],
   );
 
   const supplierPickSuggestions = useMemo(() => {
@@ -354,15 +380,19 @@ export default function InventoryPage() {
         }),
       });
       if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { message?: string } | null;
+        const data = (await res.json().catch(() => null)) as {
+          message?: string;
+        } | null;
         toast.error(data?.message || "Tạo phiếu nhập thất bại.");
         return;
       }
       const po = (await res.json()) as { tong_tien: number; cong_no: number };
       toast.success(
         `Đã tạo phiếu nhập. Tổng giá trị: ${formatMoneyViWithUnit(po.tong_tien)}. ${
-          po.cong_no > 0 ? `Công nợ NCC: ${formatMoneyViWithUnit(po.cong_no)}.` : "Đã thanh toán đủ."
-        }`
+          po.cong_no > 0
+            ? `Công nợ NCC: ${formatMoneyViWithUnit(po.cong_no)}.`
+            : "Đã thanh toán đủ."
+        }`,
       );
       setPurchaseItems([]);
       setSelectedProductId("");
@@ -392,7 +422,7 @@ export default function InventoryPage() {
             currentStock: Number(p.stock),
             minStock: Number(p.minStock ?? 5),
             mac: Number(p.mac),
-          }))
+          })),
         );
       }
       if (ledgerRes.ok) {
@@ -413,16 +443,16 @@ export default function InventoryPage() {
             date: r.ngay_tao,
             supplierId: Number(r.id_nha_cung_cap),
             supplierName:
-              suppliers.find((s) => Number(s.id) === Number(r.id_nha_cung_cap))?.name ??
-              `NCC#${r.id_nha_cung_cap}`,
+              suppliers.find((s) => Number(s.id) === Number(r.id_nha_cung_cap))
+                ?.name ?? `NCC#${r.id_nha_cung_cap}`,
             totalAmount: Number(r.tong_tien ?? 0),
             amountPaid: Number(r.so_tien_da_thanh_toan ?? 0),
             debtAmount: Math.max(
               Number(r.tong_tien ?? 0) - Number(r.so_tien_da_thanh_toan ?? 0),
-              0
+              0,
             ),
             status: r.trang_thai,
-          }))
+          })),
         );
       }
     })();
@@ -437,7 +467,9 @@ export default function InventoryPage() {
       const dayValue = `${yyyy}-${mm}-${dd}`;
       const monthValue = `${yyyy}-${mm}`;
 
-      const supplierOk = historySupplierId === "all" || String(r.supplierId) === historySupplierId;
+      const supplierOk =
+        historySupplierId === "all" ||
+        String(r.supplierId) === historySupplierId;
       const dateOk =
         historyDateMode === "all"
           ? true
@@ -448,7 +480,14 @@ export default function InventoryPage() {
               : !historyYear || historyYear === yyyy;
       return supplierOk && dateOk;
     });
-  }, [receipts, historySupplierId, historyDateMode, historyDay, historyMonth, historyYear]);
+  }, [
+    receipts,
+    historySupplierId,
+    historyDateMode,
+    historyDay,
+    historyMonth,
+    historyYear,
+  ]);
 
   const filteredDocumentHistory = useMemo(() => {
     if (documentTypeFilter === "all") return documentHistory;
@@ -460,7 +499,9 @@ export default function InventoryPage() {
     setReceiptDetail(null);
     setReceiptDetailLoading(true);
     void (async () => {
-      const res = await fetch(`/api/purchase-orders/${id}`, { cache: "no-store" });
+      const res = await fetch(`/api/purchase-orders/${id}`, {
+        cache: "no-store",
+      });
       if (!res.ok) {
         setReceiptDetailLoading(false);
         return;
@@ -489,7 +530,12 @@ export default function InventoryPage() {
   };
 
   const payReceiptDebt = () => {
-    if (!receiptDetail || receiptPayAmount <= 0 || receiptDetail.debtAmount <= 0) return;
+    if (
+      !receiptDetail ||
+      receiptPayAmount <= 0 ||
+      receiptDetail.debtAmount <= 0
+    )
+      return;
     setPayingReceiptDebt(true);
     void (async () => {
       const res = await fetch(`/api/purchase-orders/${receiptDetail.id}`, {
@@ -514,7 +560,7 @@ export default function InventoryPage() {
               debtAmount: data.cong_no,
               status: data.trang_thai,
             }
-          : prev
+          : prev,
       );
       setReceiptPayAmount(data.cong_no);
       setReceipts((prev) =>
@@ -526,8 +572,8 @@ export default function InventoryPage() {
                 debtAmount: data.cong_no,
                 status: data.trang_thai,
               }
-            : r
-        )
+            : r,
+        ),
       );
       setPayingReceiptDebt(false);
     })();
@@ -551,41 +597,50 @@ export default function InventoryPage() {
               </CardHeader>
               <CardContent>
                 <div className="max-h-[min(70vh,36rem)] overflow-y-auto overflow-x-auto rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Tên sản phẩm</TableHead>
-                      <TableHead>Đơn vị cơ bản</TableHead>
-                      <TableHead>Tồn hiện tại</TableHead>
-                      <TableHead>MAC (Giá vốn)</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {stockProducts.map((item) => {
-                      const isLowStock = item.currentStock <= item.minStock;
-                      return (
-                        <TableRow key={item.id} className={isLowStock ? "bg-red-50/60" : ""}>
-                          <TableCell className={isLowStock ? "text-red-700 font-medium" : ""}>
-                            {item.name}
-                          </TableCell>
-                          <TableCell>{item.baseUnit}</TableCell>
-                          <TableCell>
-                            {isLowStock ? (
-                              <Badge className="bg-red-100 text-red-700 hover:bg-red-100">
-                                {item.currentStock} (Sắp hết)
-                              </Badge>
-                            ) : (
-                              <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">
-                                {item.currentStock}
-                              </Badge>
-                            )}
-                          </TableCell>
-                          <TableCell>{formatMoneyViWithUnit(item.mac)}</TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Tên sản phẩm</TableHead>
+                        <TableHead>Đơn vị cơ bản</TableHead>
+                        <TableHead>Tồn hiện tại</TableHead>
+                        <TableHead>MAC (Giá vốn)</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {stockProducts.map((item) => {
+                        const isLowStock = item.currentStock <= item.minStock;
+                        return (
+                          <TableRow
+                            key={item.id}
+                            className={isLowStock ? "bg-red-50/60" : ""}
+                          >
+                            <TableCell
+                              className={
+                                isLowStock ? "text-red-700 font-medium" : ""
+                              }
+                            >
+                              {item.name}
+                            </TableCell>
+                            <TableCell>{item.baseUnit}</TableCell>
+                            <TableCell>
+                              {isLowStock ? (
+                                <Badge className="bg-red-100 text-red-700 hover:bg-red-100">
+                                  {item.currentStock} (Sắp hết)
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">
+                                  {item.currentStock}
+                                </Badge>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {formatMoneyViWithUnit(item.mac)}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
                 </div>
               </CardContent>
             </Card>
@@ -596,7 +651,11 @@ export default function InventoryPage() {
               <select
                 className="h-9 rounded-md border px-2 text-sm"
                 value={historyDateMode}
-                onChange={(e) => setHistoryDateMode(e.target.value as "all" | "day" | "month" | "year")}
+                onChange={(e) =>
+                  setHistoryDateMode(
+                    e.target.value as "all" | "day" | "month" | "year",
+                  )
+                }
               >
                 <option value="all">Tất cả thời gian</option>
                 <option value="day">Theo ngày</option>
@@ -658,13 +717,27 @@ export default function InventoryPage() {
                 </TableHeader>
                 <TableBody>
                   {filteredReceipts.map((r) => (
-                    <TableRow key={r.id} onDoubleClick={() => openReceiptDetail(r.id)} className="cursor-pointer">
+                    <TableRow
+                      key={r.id}
+                      onDoubleClick={() => openReceiptDetail(r.id)}
+                      className="cursor-pointer"
+                    >
                       <TableCell>{r.id}</TableCell>
-                      <TableCell>{new Date(r.date).toLocaleDateString("vi-VN")}</TableCell>
+                      <TableCell>
+                        {new Date(r.date).toLocaleDateString("vi-VN")}
+                      </TableCell>
                       <TableCell>{r.supplierName}</TableCell>
-                      <TableCell>{formatMoneyViWithUnit(r.totalAmount)}</TableCell>
-                      <TableCell>{formatMoneyViWithUnit(r.amountPaid)}</TableCell>
-                      <TableCell className={r.debtAmount > 0 ? "font-semibold text-red-600" : ""}>
+                      <TableCell>
+                        {formatMoneyViWithUnit(r.totalAmount)}
+                      </TableCell>
+                      <TableCell>
+                        {formatMoneyViWithUnit(r.amountPaid)}
+                      </TableCell>
+                      <TableCell
+                        className={
+                          r.debtAmount > 0 ? "font-semibold text-red-600" : ""
+                        }
+                      >
                         {formatMoneyViWithUnit(r.debtAmount)}
                       </TableCell>
                       <TableCell>{r.status}</TableCell>
@@ -678,9 +751,12 @@ export default function InventoryPage() {
           <TabsContent value="purchase" className="space-y-4">
             <Card className="border-orange-300 bg-orange-50/60">
               <CardContent className="space-y-2 p-4">
-                <h3 className="font-semibold text-orange-900">Công thức MAC sau nhập hàng</h3>
+                <h3 className="font-semibold text-orange-900">
+                  Công thức MAC sau nhập hàng
+                </h3>
                 <p className="text-sm text-orange-800">
-                  MAC Mới = ((Tồn cũ * MAC cũ) + (SL Nhập * Giá Nhập)) / (Tồn cũ + SL Nhập)
+                  MAC Mới = ((Tồn cũ * MAC cũ) + (SL Nhập * Giá Nhập)) / (Tồn cũ
+                  + SL Nhập)
                 </p>
               </CardContent>
             </Card>
@@ -692,7 +768,9 @@ export default function InventoryPage() {
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                   <div className="space-y-1">
-                    <p className="text-sm text-muted-foreground">Nhà cung cấp</p>
+                    <p className="text-sm text-muted-foreground">
+                      Nhà cung cấp
+                    </p>
                     <SearchWithSuggestions
                       value={supplierSearch}
                       onValueChange={setSupplierSearch}
@@ -722,7 +800,9 @@ export default function InventoryPage() {
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-sm text-muted-foreground">Sản phẩm nhập kho</p>
+                    <p className="text-sm text-muted-foreground">
+                      Sản phẩm nhập kho
+                    </p>
                     <SearchWithSuggestions
                       value={productSearch}
                       onValueChange={setProductSearch}
@@ -736,7 +816,9 @@ export default function InventoryPage() {
                     />
                     <Select
                       value={selectedProductId}
-                      onValueChange={(value) => value && setSelectedProductId(value)}
+                      onValueChange={(value) =>
+                        value && setSelectedProductId(value)
+                      }
                       items={productSelectItems}
                     >
                       <SelectTrigger>
@@ -753,8 +835,8 @@ export default function InventoryPage() {
                   </div>
                 </div>
                 <Button onClick={addProductToPo}>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Thêm vào phiếu nhập
+                  <Plus className="mr-2 h-4 w-4" />
+                  Thêm vào phiếu nhập
                 </Button>
 
                 <div className="max-h-[min(50vh,24rem)] overflow-y-auto overflow-x-auto rounded-md border">
@@ -771,7 +853,10 @@ export default function InventoryPage() {
                     <TableBody>
                       {purchaseItems.length === 0 && (
                         <TableRow>
-                          <TableCell colSpan={5} className="text-center text-slate-500">
+                          <TableCell
+                            colSpan={5}
+                            className="text-center text-slate-500"
+                          >
                             Chưa có sản phẩm trong phiếu nhập.
                           </TableCell>
                         </TableRow>
@@ -788,7 +873,7 @@ export default function InventoryPage() {
                                 updatePurchaseItem(
                                   item.productId,
                                   "importQty",
-                                  Number(e.target.value)
+                                  Number(e.target.value),
                                 )
                               }
                               className="h-9"
@@ -798,13 +883,19 @@ export default function InventoryPage() {
                             <CurrencyInput
                               value={item.importPrice}
                               onValueChange={(n) =>
-                                updatePurchaseItem(item.productId, "importPrice", n)
+                                updatePurchaseItem(
+                                  item.productId,
+                                  "importPrice",
+                                  n,
+                                )
                               }
                               className="h-9"
                             />
                           </TableCell>
                           <TableCell>
-                            {formatMoneyViWithUnit(item.importQty * item.importPrice)}
+                            {formatMoneyViWithUnit(
+                              item.importQty * item.importPrice,
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -816,7 +907,8 @@ export default function InventoryPage() {
                   <p className="text-sm text-slate-600">
                     Nhà cung cấp:{" "}
                     <span className="font-medium">
-                      {suppliers.find((s) => String(s.id) === supplierId)?.name ?? "Chưa chọn"}
+                      {suppliers.find((s) => String(s.id) === supplierId)
+                        ?.name ?? "Chưa chọn"}
                     </span>
                   </p>
                   <div className="text-right">
@@ -833,7 +925,13 @@ export default function InventoryPage() {
                     onValueChange={(n) => setAmountPaid(Math.max(0, n))}
                   />
                 </div>
-                <p className={supplierDebt > 0 ? "text-sm font-semibold text-red-600" : "text-sm font-semibold text-emerald-700"}>
+                <p
+                  className={
+                    supplierDebt > 0
+                      ? "text-sm font-semibold text-red-600"
+                      : "text-sm font-semibold text-emerald-700"
+                  }
+                >
                   {supplierDebt > 0
                     ? `Công nợ NCC: ${formatMoneyViWithUnit(supplierDebt)}`
                     : "Không còn công nợ nhà cung cấp"}
@@ -858,9 +956,9 @@ export default function InventoryPage() {
                   <CardTitle className="text-base">Lịch sử chứng từ</CardTitle>
                   <Select
                     value={documentTypeFilter}
-                    onValueChange={(value: "all" | "import" | "sale" | "cancelled" | null) =>
-                      value && setDocumentTypeFilter(value)
-                    }
+                    onValueChange={(
+                      value: "all" | "import" | "sale" | "cancelled" | null,
+                    ) => value && setDocumentTypeFilter(value)}
                   >
                     <SelectTrigger className="w-40">
                       <SelectValue />
@@ -876,54 +974,58 @@ export default function InventoryPage() {
               </CardHeader>
               <CardContent>
                 <div className="max-h-[min(70vh,36rem)] overflow-y-auto overflow-x-auto rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Thời gian</TableHead>
-                      <TableHead>Loại phiếu</TableHead>
-                      <TableHead>Mã phiếu</TableHead>
-                      <TableHead>Đối tác</TableHead>
-                      <TableHead>Tổng tiền</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredDocumentHistory.map((doc) => (
-                      <TableRow
-                        key={doc.id}
-                        onDoubleClick={() => {
-                          if (doc.type === "import") {
-                            openReceiptDetail(doc.documentId);
-                          } else {
-                            openInvoiceDetail(doc.documentId);
-                          }
-                        }}
-                        className="cursor-pointer"
-                      >
-                        <TableCell>{new Date(doc.date).toLocaleString("vi-VN")}</TableCell>
-                        <TableCell>
-                          {doc.type === "import" && (
-                            <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">
-                              Nhập hàng
-                            </Badge>
-                          )}
-                          {doc.type === "sale" && (
-                            <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100">
-                              Hóa đơn bán
-                            </Badge>
-                          )}
-                          {doc.type === "cancelled" && (
-                            <Badge className="bg-red-100 text-red-700 hover:bg-red-100">
-                              Đơn hủy
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>{doc.documentId}</TableCell>
-                        <TableCell>{doc.partnerName}</TableCell>
-                        <TableCell>{formatMoneyViWithUnit(doc.totalValue)}</TableCell>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Thời gian</TableHead>
+                        <TableHead>Loại phiếu</TableHead>
+                        <TableHead>Mã phiếu</TableHead>
+                        <TableHead>Đối tác</TableHead>
+                        <TableHead>Tổng tiền</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredDocumentHistory.map((doc) => (
+                        <TableRow
+                          key={doc.id}
+                          onDoubleClick={() => {
+                            if (doc.type === "import") {
+                              openReceiptDetail(doc.documentId);
+                            } else {
+                              openInvoiceDetail(doc.documentId);
+                            }
+                          }}
+                          className="cursor-pointer"
+                        >
+                          <TableCell>
+                            {new Date(doc.date).toLocaleString("vi-VN")}
+                          </TableCell>
+                          <TableCell>
+                            {doc.type === "import" && (
+                              <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">
+                                Nhập hàng
+                              </Badge>
+                            )}
+                            {doc.type === "sale" && (
+                              <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100">
+                                Hóa đơn bán
+                              </Badge>
+                            )}
+                            {doc.type === "cancelled" && (
+                              <Badge className="bg-red-100 text-red-700 hover:bg-red-100">
+                                Đơn hủy
+                              </Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>{doc.documentId}</TableCell>
+                          <TableCell>{doc.partnerName}</TableCell>
+                          <TableCell>
+                            {formatMoneyViWithUnit(doc.totalValue)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
               </CardContent>
             </Card>
@@ -933,16 +1035,41 @@ export default function InventoryPage() {
 
       <Dialog open={receiptDetailOpen} onOpenChange={setReceiptDetailOpen}>
         <DialogContent className="sm:max-w-3xl">
-          {receiptDetailLoading && <p className="text-sm text-muted-foreground">Đang tải chi tiết phiếu nhập...</p>}
+          {receiptDetailLoading && (
+            <p className="text-sm text-muted-foreground">
+              Đang tải chi tiết phiếu nhập...
+            </p>
+          )}
           {receiptDetail && !receiptDetailLoading && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                <p><span className="font-semibold">Mã phiếu:</span> {receiptDetail.id}</p>
-                <p><span className="font-semibold">Ngày:</span> {new Date(receiptDetail.date).toLocaleString("vi-VN")}</p>
-                <p><span className="font-semibold">Nhà cung cấp:</span> {receiptDetail.supplierName}</p>
-                <p><span className="font-semibold">Tổng tiền:</span> {formatMoneyViWithUnit(receiptDetail.totalAmount)}</p>
-                <p><span className="font-semibold">Đã trả:</span> {formatMoneyViWithUnit(receiptDetail.amountPaid)}</p>
-                <p className={receiptDetail.debtAmount > 0 ? "font-semibold text-red-600" : "font-semibold text-emerald-700"}>
+                <p>
+                  <span className="font-semibold">Mã phiếu:</span>{" "}
+                  {receiptDetail.id}
+                </p>
+                <p>
+                  <span className="font-semibold">Ngày:</span>{" "}
+                  {new Date(receiptDetail.date).toLocaleString("vi-VN")}
+                </p>
+                <p>
+                  <span className="font-semibold">Nhà cung cấp:</span>{" "}
+                  {receiptDetail.supplierName}
+                </p>
+                <p>
+                  <span className="font-semibold">Tổng tiền:</span>{" "}
+                  {formatMoneyViWithUnit(receiptDetail.totalAmount)}
+                </p>
+                <p>
+                  <span className="font-semibold">Đã trả:</span>{" "}
+                  {formatMoneyViWithUnit(receiptDetail.amountPaid)}
+                </p>
+                <p
+                  className={
+                    receiptDetail.debtAmount > 0
+                      ? "font-semibold text-red-600"
+                      : "font-semibold text-emerald-700"
+                  }
+                >
                   {receiptDetail.debtAmount > 0
                     ? `Debt: ${formatMoneyViWithUnit(receiptDetail.debtAmount)}`
                     : "Đã thanh toán đủ"}
@@ -963,8 +1090,12 @@ export default function InventoryPage() {
                       <TableRow key={`${it.productId}-${it.productName}`}>
                         <TableCell>{it.productName}</TableCell>
                         <TableCell>{it.quantity}</TableCell>
-                        <TableCell>{formatMoneyViWithUnit(it.unitPrice)}</TableCell>
-                        <TableCell>{formatMoneyViWithUnit(it.subtotal)}</TableCell>
+                        <TableCell>
+                          {formatMoneyViWithUnit(it.unitPrice)}
+                        </TableCell>
+                        <TableCell>
+                          {formatMoneyViWithUnit(it.subtotal)}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -978,8 +1109,11 @@ export default function InventoryPage() {
                     onValueChange={(n) => setReceiptPayAmount(Math.max(0, n))}
                     placeholder="Số tiền thanh toán NCC (VND)"
                   />
-                  <Button onClick={payReceiptDebt} disabled={payingReceiptDebt || receiptPayAmount <= 0}>
-                    {payingReceiptDebt ? "Đang cập nhật..." : "Thanh toán công nợ"}
+                  <Button
+                    onClick={payReceiptDebt}
+                    disabled={payingReceiptDebt || receiptPayAmount <= 0}
+                  >
+                    Thanh toán
                   </Button>
                 </div>
               )}
@@ -990,16 +1124,41 @@ export default function InventoryPage() {
 
       <Dialog open={invoiceDetailOpen} onOpenChange={setInvoiceDetailOpen}>
         <DialogContent className="sm:max-w-3xl">
-          {invoiceDetailLoading && <p className="text-sm text-muted-foreground">Đang tải chi tiết hóa đơn...</p>}
+          {invoiceDetailLoading && (
+            <p className="text-sm text-muted-foreground">
+              Đang tải chi tiết hóa đơn...
+            </p>
+          )}
           {invoiceDetail && !invoiceDetailLoading && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-                <p><span className="font-semibold">Mã hóa đơn:</span> {invoiceDetail.id}</p>
-                <p><span className="font-semibold">Ngày:</span> {new Date(invoiceDetail.date).toLocaleString("vi-VN")}</p>
-                <p><span className="font-semibold">Khách hàng:</span> {invoiceDetail.customerName}</p>
-                <p><span className="font-semibold">Tổng tiền:</span> {formatMoneyViWithUnit(invoiceDetail.totalAmount)}</p>
-                <p><span className="font-semibold">Đã thanh toán:</span> {formatMoneyViWithUnit(invoiceDetail.amountPaid)}</p>
-                <p className={invoiceDetail.debtAmount > 0 ? "font-semibold text-red-600" : "font-semibold text-emerald-700"}>
+                <p>
+                  <span className="font-semibold">Mã hóa đơn:</span>{" "}
+                  {invoiceDetail.id}
+                </p>
+                <p>
+                  <span className="font-semibold">Ngày:</span>{" "}
+                  {new Date(invoiceDetail.date).toLocaleString("vi-VN")}
+                </p>
+                <p>
+                  <span className="font-semibold">Khách hàng:</span>{" "}
+                  {invoiceDetail.customerName}
+                </p>
+                <p>
+                  <span className="font-semibold">Tổng tiền:</span>{" "}
+                  {formatMoneyViWithUnit(invoiceDetail.totalAmount)}
+                </p>
+                <p>
+                  <span className="font-semibold">Đã thanh toán:</span>{" "}
+                  {formatMoneyViWithUnit(invoiceDetail.amountPaid)}
+                </p>
+                <p
+                  className={
+                    invoiceDetail.debtAmount > 0
+                      ? "font-semibold text-red-600"
+                      : "font-semibold text-emerald-700"
+                  }
+                >
                   {invoiceDetail.debtAmount > 0
                     ? `Còn nợ: ${formatMoneyViWithUnit(invoiceDetail.debtAmount)}`
                     : "Đã thanh toán đủ"}
@@ -1020,10 +1179,17 @@ export default function InventoryPage() {
                       <TableRow key={`${it.productId}-${it.productName}`}>
                         <TableCell>{it.productName}</TableCell>
                         <TableCell>
-                          {it.quantity} <span className="text-muted-foreground font-medium">{it.saleUnit ?? "Cái"}</span>
+                          {it.quantity}{" "}
+                          <span className="text-muted-foreground font-medium">
+                            {it.saleUnit ?? "Cái"}
+                          </span>
                         </TableCell>
-                        <TableCell>{formatMoneyViWithUnit(it.unitPrice)}</TableCell>
-                        <TableCell>{formatMoneyViWithUnit(it.subtotal)}</TableCell>
+                        <TableCell>
+                          {formatMoneyViWithUnit(it.unitPrice)}
+                        </TableCell>
+                        <TableCell>
+                          {formatMoneyViWithUnit(it.subtotal)}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

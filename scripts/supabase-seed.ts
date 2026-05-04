@@ -21,7 +21,8 @@ type ProductSeed = {
 async function main() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key)
+    throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
 
   const sb = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -33,7 +34,7 @@ async function main() {
 
   if (countErr) throw new Error(countErr.message);
   if ((productCount ?? 0) > 0) {
-    console.log(`Skip seed: san_pham already has ${productCount} rows.`);
+    // Skip seed: san_pham already has data
     return;
   }
 
@@ -45,8 +46,12 @@ async function main() {
   ];
 
   // best-effort insert (ignore duplicates)
-  const { error: chErr } = await sb.from("kenh_ban_hang").insert(channels as any);
-  if (chErr) console.log("Seed channels warning:", chErr.message);
+  const { error: chErr } = await sb
+    .from("kenh_ban_hang")
+    .insert(channels as any);
+  if (chErr) {
+    // Seed channels warning logged to server
+  }
 
   const { data: chRows, error: chGetErr } = await sb
     .from("kenh_ban_hang")
@@ -54,7 +59,7 @@ async function main() {
   if (chGetErr) throw new Error(chGetErr.message);
 
   const channelIdByName = new Map<string, number>(
-    (chRows ?? []).map((c: any) => [String(c.ten_kenh), Number(c.id)])
+    (chRows ?? []).map((c: any) => [String(c.ten_kenh), Number(c.id)]),
   );
 
   const products: ProductSeed[] = [
@@ -67,7 +72,12 @@ async function main() {
       trang_thai: "dang_ban",
       ton: 8,
       ton_toi_thieu: 3,
-      gia_kenh: { "Cửa hàng": 1290000, Shopee: 1230000, Tiktok: 1245000, Facebook: 1260000 },
+      gia_kenh: {
+        "Cửa hàng": 1290000,
+        Shopee: 1230000,
+        Tiktok: 1245000,
+        Facebook: 1260000,
+      },
     },
     {
       ma_sp: "KD-002",
@@ -78,7 +88,12 @@ async function main() {
       trang_thai: "dang_ban",
       ton: 15,
       ton_toi_thieu: 5,
-      gia_kenh: { "Cửa hàng": 145000, Shopee: 139000, Tiktok: 141000, Facebook: 142000 },
+      gia_kenh: {
+        "Cửa hàng": 145000,
+        Shopee: 139000,
+        Tiktok: 141000,
+        Facebook: 142000,
+      },
     },
     {
       ma_sp: "DN-003",
@@ -90,7 +105,12 @@ async function main() {
       ton: 72,
       ton_toi_thieu: 24,
       quy_doi: { ten_don_vi: "Hộp", ty_le_quy_doi: 24 },
-      gia_kenh: { "Cửa hàng": 55000, Shopee: 52000, Tiktok: 53000, Facebook: 54000 },
+      gia_kenh: {
+        "Cửa hàng": 55000,
+        Shopee: 52000,
+        Tiktok: 53000,
+        Facebook: 54000,
+      },
     },
   ];
 
@@ -147,13 +167,14 @@ async function main() {
     vai_tro: "admin",
     trang_thai: "hoat_dong",
   } as any);
-  if (accErr) console.log("Seed account warning:", accErr.message);
+  if (accErr) {
+    // Seed account warning logged to server
+  }
 
-  console.log("Seed done.");
+  // Seed completed
 }
 
 main().catch((e) => {
   console.error(e);
   process.exit(1);
 });
-

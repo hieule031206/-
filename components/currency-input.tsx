@@ -6,12 +6,21 @@ import { Input } from "@/components/ui/input";
 import { formatMoneyVi, parseMoneyInput } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 
-type CurrencyInputProps = Omit<React.ComponentProps<typeof Input>, "value" | "onChange" | "type"> & {
+type CurrencyInputProps = Omit<
+  React.ComponentProps<typeof Input>,
+  "value" | "onChange" | "type"
+> & {
   value: number;
   onValueChange: (n: number) => void;
 };
 
-export function CurrencyInput({ value, onValueChange, className, onBlur, ...props }: CurrencyInputProps) {
+export function CurrencyInput({
+  value,
+  onValueChange,
+  className,
+  onBlur,
+  ...props
+}: CurrencyInputProps) {
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState("");
 
@@ -23,7 +32,7 @@ export function CurrencyInput({ value, onValueChange, className, onBlur, ...prop
     <Input
       {...props}
       type="text"
-      inputMode="numeric"
+      inputMode="decimal"
       autoComplete="off"
       className={cn(className)}
       value={focused ? draft : formatMoneyVi(value)}

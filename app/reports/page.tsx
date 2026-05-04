@@ -83,15 +83,21 @@ export default function ReportsPage() {
   });
   const [taxThreshold, setTaxThreshold] = useState(3000000000);
   const [taxRate, setTaxRate] = useState(1.5);
-  const [dateMode, setDateMode] = useState<"all" | "day" | "month" | "year">("all");
+  const [dateMode, setDateMode] = useState<"all" | "day" | "month" | "year">(
+    "all",
+  );
   const [dayFilter, setDayFilter] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
-  const [yearFilter, setYearFilter] = useState(String(new Date().getFullYear()));
+  const [yearFilter, setYearFilter] = useState(
+    String(new Date().getFullYear()),
+  );
   const [channelFilter, setChannelFilter] = useState<number | null>(null);
   const [channels, setChannels] = useState<SalesChannel[]>([]);
   const [editingChannelId, setEditingChannelId] = useState<number | null>(null);
   const [editingPercentage, setEditingPercentage] = useState(0);
-  const [closeMonth, setCloseMonth] = useState(String(new Date().getMonth() + 1));
+  const [closeMonth, setCloseMonth] = useState(
+    String(new Date().getMonth() + 1),
+  );
   const [closeYear, setCloseYear] = useState(String(new Date().getFullYear()));
   const [closing, setClosing] = useState(false);
 
@@ -105,7 +111,9 @@ export default function ReportsPage() {
         year: yearFilter,
         ...(channelFilter && { channelId: String(channelFilter) }),
       });
-      const res = await fetch(`/api/reports/summary?${qs.toString()}`, { cache: "no-store" });
+      const res = await fetch(`/api/reports/summary?${qs.toString()}`, {
+        cache: "no-store",
+      });
       if (!res.ok) return;
       const data = (await res.json()) as Summary;
       if (cancelled) return;
@@ -123,7 +131,11 @@ export default function ReportsPage() {
     (async () => {
       const res = await fetch("/api/channels", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as { id: number; ten_kenh: string; phan_tram_phi: number }[];
+      const data = (await res.json()) as {
+        id: number;
+        ten_kenh: string;
+        phan_tram_phi: number;
+      }[];
       if (cancelled) return;
       setChannels(data);
     })();
@@ -146,10 +158,15 @@ export default function ReportsPage() {
     const res = await fetch("/api/settings/tax", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nguong_thue: taxThreshold, phan_tram_thue: taxRate }),
+      body: JSON.stringify({
+        nguong_thue: taxThreshold,
+        phan_tram_thue: taxRate,
+      }),
     });
     if (!res.ok) {
-      const data = (await res.json().catch(() => null)) as { message?: string } | null;
+      const data = (await res.json().catch(() => null)) as {
+        message?: string;
+      } | null;
       toast.error(data?.message || "Lưu cài đặt thuế thất bại.");
       return;
     }
@@ -168,13 +185,17 @@ export default function ReportsPage() {
       body: JSON.stringify({ phan_tram_phi: editingPercentage }),
     });
     if (!res.ok) {
-      const data = (await res.json().catch(() => null)) as { message?: string } | null;
+      const data = (await res.json().catch(() => null)) as {
+        message?: string;
+      } | null;
       toast.error(data?.message || "Lưu tỷ lệ phí thất bại.");
       return;
     }
     toast.success("Đã cập nhật tỷ lệ phí.");
     setChannels((prev) =>
-      prev.map((ch) => (ch.id === channelId ? { ...ch, phan_tram_phi: editingPercentage } : ch))
+      prev.map((ch) =>
+        ch.id === channelId ? { ...ch, phan_tram_phi: editingPercentage } : ch,
+      ),
     );
     setEditingChannelId(null);
   };
@@ -196,15 +217,21 @@ export default function ReportsPage() {
         }),
       });
       if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { message?: string } | null;
+        const data = (await res.json().catch(() => null)) as {
+          message?: string;
+        } | null;
         toast.error(data?.message || "Chốt sổ thất bại.");
         return;
       }
       const data = await res.json();
-      toast.success(`Chốt sổ thành công. Đã xuất ${data.exportedRecords.hoa_don_ban} đơn hàng.`);
-      
+      toast.success(
+        `Chốt sổ thành công. Đã xuất ${data.exportedRecords.hoa_don_ban} đơn hàng.`,
+      );
+
       // Download the export data as JSON
-      const blob = new Blob([JSON.stringify(data.exportData, null, 2)], { type: "application/json" });
+      const blob = new Blob([JSON.stringify(data.exportData, null, 2)], {
+        type: "application/json",
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -227,25 +254,33 @@ export default function ReportsPage() {
         <Card className="border-slate-200 bg-slate-50/60">
           <CardContent className="p-3">
             <p className="text-sm text-slate-900">Doanh thu chịu thuế</p>
-            <p className="text-xl font-bold text-slate-700">{formatMoneyViWithUnit(summary.taxableRevenue)}</p>
+            <p className="text-xl font-bold text-slate-700">
+              {formatMoneyViWithUnit(summary.taxableRevenue)}
+            </p>
           </CardContent>
         </Card>
         <Card className="border-emerald-200 bg-emerald-50/60">
           <CardContent className="p-3">
             <p className="text-sm text-emerald-900">Tổng Lợi nhuận gộp</p>
-            <p className="text-xl font-bold text-emerald-700">{formatMoneyViWithUnit(summary.grossProfit)}</p>
+            <p className="text-xl font-bold text-emerald-700">
+              {formatMoneyViWithUnit(summary.grossProfit)}
+            </p>
           </CardContent>
         </Card>
         <Card className="border-amber-200 bg-amber-50/60">
           <CardContent className="p-3">
             <p className="text-sm text-amber-900">Tổng Phí sàn</p>
-            <p className="text-xl font-bold text-amber-700">{formatMoneyViWithUnit(summary.platformFees)}</p>
+            <p className="text-xl font-bold text-amber-700">
+              {formatMoneyViWithUnit(summary.platformFees)}
+            </p>
           </CardContent>
         </Card>
         <Card className="border-blue-200 bg-blue-50/60">
           <CardContent className="p-3">
             <p className="text-sm text-blue-900">Lãi Thực</p>
-            <p className="text-xl font-bold text-blue-700">{formatMoneyViWithUnit(summary.netProfit)}</p>
+            <p className="text-xl font-bold text-blue-700">
+              {formatMoneyViWithUnit(summary.netProfit)}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -253,25 +288,37 @@ export default function ReportsPage() {
         <Card className="border-purple-200 bg-purple-50/60">
           <CardContent className="p-3">
             <p className="text-sm text-purple-900">Tổng Phí quảng cáo</p>
-            <p className="text-xl font-bold text-purple-700">{formatMoneyViWithUnit(summary.totalAdSpend)}</p>
+            <p className="text-xl font-bold text-purple-700">
+              {formatMoneyViWithUnit(summary.totalAdSpend)}
+            </p>
           </CardContent>
         </Card>
         <Card className="border-orange-200 bg-orange-50/60">
           <CardContent className="p-3">
             <p className="text-sm text-orange-900">Tổng Phí vận chuyển</p>
-            <p className="text-xl font-bold text-orange-700">{formatMoneyViWithUnit(summary.totalShipping)}</p>
+            <p className="text-xl font-bold text-orange-700">
+              {formatMoneyViWithUnit(summary.totalShipping)}
+            </p>
           </CardContent>
         </Card>
         <Card className="border-pink-200 bg-pink-50/60">
           <CardContent className="p-3">
             <p className="text-sm text-pink-900">Tổng Phí hộp/đơn</p>
-            <p className="text-xl font-bold text-pink-700">{formatMoneyViWithUnit(summary.totalBoxFees)}</p>
+            <p className="text-xl font-bold text-pink-700">
+              {formatMoneyViWithUnit(summary.totalBoxFees)}
+            </p>
           </CardContent>
         </Card>
         <Card className="border-slate-200 bg-slate-50/60">
           <CardContent className="p-3">
             <p className="text-sm text-slate-900">Tổng Chi phí khác</p>
-            <p className="text-xl font-bold text-slate-700">{formatMoneyViWithUnit(summary.totalAdSpend + summary.totalShipping + summary.totalBoxFees)}</p>
+            <p className="text-xl font-bold text-slate-700">
+              {formatMoneyViWithUnit(
+                summary.totalAdSpend +
+                  summary.totalShipping +
+                  summary.totalBoxFees,
+              )}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -285,7 +332,11 @@ export default function ReportsPage() {
             <label className="text-sm font-medium">Kênh bán</label>
             <select
               value={channelFilter ?? "all"}
-              onChange={(e) => setChannelFilter(e.target.value === "all" ? null : Number(e.target.value))}
+              onChange={(e) =>
+                setChannelFilter(
+                  e.target.value === "all" ? null : Number(e.target.value),
+                )
+              }
               className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
             >
               <option value="all">Tất cả kênh</option>
@@ -317,7 +368,10 @@ export default function ReportsPage() {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="space-y-1">
               <p className="text-sm text-slate-600">Ngưỡng chịu thuế (VND)</p>
-              <CurrencyInput value={taxThreshold} onValueChange={setTaxThreshold} />
+              <CurrencyInput
+                value={taxThreshold}
+                onValueChange={setTaxThreshold}
+              />
             </div>
             <div className="space-y-1">
               <p className="text-sm text-slate-600">Tỷ lệ thuế (%)</p>
@@ -334,19 +388,48 @@ export default function ReportsPage() {
             <div className="flex justify-between text-sm text-slate-600">
               <span>Doanh thu / Ngưỡng thuế</span>
               <span>
-                {formatMoneyViWithUnit(summary.taxableRevenue)} / {formatMoneyViWithUnit(taxThreshold)}
+                {formatMoneyViWithUnit(summary.taxableRevenue)} /{" "}
+                {formatMoneyViWithUnit(taxThreshold)}
               </span>
             </div>
             <Progress value={progressValue} className="h-3" />
           </div>
 
           <div className="grid grid-cols-1 gap-3 rounded-md border p-3 md:grid-cols-2">
-            <p className="text-sm">Tổng số đơn hàng: <span className="font-semibold">{summary.totalOrders}</span></p>
-            <p className="text-sm">Doanh thu tính thuế: <span className="font-semibold">{formatMoneyViWithUnit(summary.taxableRevenue)}</span></p>
-            <p className="text-sm">Giá trị nhập tính thuế: <span className="font-semibold">{formatMoneyViWithUnit(summary.taxableImport)}</span></p>
-            <p className="text-sm">Thuế đầu ra: <span className="font-semibold text-red-700">{formatMoneyViWithUnit(summary.outputTax)}</span></p>
-            <p className="text-sm">Thuế đầu vào: <span className="font-semibold text-emerald-700">{formatMoneyViWithUnit(summary.inputTax)}</span></p>
-            <p className="text-sm">Thuế phải nộp: <span className="font-semibold text-orange-700">{formatMoneyViWithUnit(summary.totalTax)}</span></p>
+            <p className="text-sm">
+              Tổng số đơn hàng:{" "}
+              <span className="font-semibold">{summary.totalOrders}</span>
+            </p>
+            <p className="text-sm">
+              Doanh thu tính thuế:{" "}
+              <span className="font-semibold">
+                {formatMoneyViWithUnit(summary.taxableRevenue)}
+              </span>
+            </p>
+            <p className="text-sm">
+              Giá trị nhập tính thuế:{" "}
+              <span className="font-semibold">
+                {formatMoneyViWithUnit(summary.taxableImport)}
+              </span>
+            </p>
+            <p className="text-sm">
+              Thuế đầu ra:{" "}
+              <span className="font-semibold text-red-700">
+                {formatMoneyViWithUnit(summary.outputTax)}
+              </span>
+            </p>
+            <p className="text-sm">
+              Thuế đầu vào:{" "}
+              <span className="font-semibold text-emerald-700">
+                {formatMoneyViWithUnit(summary.inputTax)}
+              </span>
+            </p>
+            <p className="text-sm">
+              Thuế phải nộp:{" "}
+              <span className="font-semibold text-orange-700">
+                {formatMoneyViWithUnit(summary.totalTax)}
+              </span>
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -364,7 +447,10 @@ export default function ReportsPage() {
               <AlertTriangle className="h-4 w-4" />
               <AlertTitle>Đã vượt ngưỡng chịu thuế</AlertTitle>
               <AlertDescription>
-                Thuế tạm tính cần nộp: <span className="font-semibold">{formatMoneyViWithUnit(taxDue)}</span>
+                Thuế tạm tính cần nộp:{" "}
+                <span className="font-semibold">
+                  {formatMoneyViWithUnit(taxDue)}
+                </span>
               </AlertDescription>
             </Alert>
           )}
@@ -376,65 +462,71 @@ export default function ReportsPage() {
           <CardTitle>Quản lý tỷ lệ phí kênh bán</CardTitle>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tên kênh</TableHead>
-                <TableHead>Tỷ lệ phí (%)</TableHead>
-                <TableHead>Thao tác</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {channels.map((channel) => (
-                <TableRow key={channel.id}>
-                  <TableCell>{channel.ten_kenh}</TableCell>
-                  <TableCell>
-                    {editingChannelId === channel.id ? (
-                      <Input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        max="100"
-                        value={editingPercentage}
-                        onChange={(e) => setEditingPercentage(Number(e.target.value) || 0)}
-                        className="w-24"
-                      />
-                    ) : (
-                      <span className="font-medium">{channel.phan_tram_phi}%</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {editingChannelId === channel.id ? (
-                      <div className="flex gap-2">
+          <div className="overflow-x-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tên kênh</TableHead>
+                  <TableHead>Tỷ lệ phí (%)</TableHead>
+                  <TableHead>Thao tác</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {channels.map((channel) => (
+                  <TableRow key={channel.id}>
+                    <TableCell>{channel.ten_kenh}</TableCell>
+                    <TableCell>
+                      {editingChannelId === channel.id ? (
+                        <Input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="100"
+                          value={editingPercentage}
+                          onChange={(e) =>
+                            setEditingPercentage(Number(e.target.value) || 0)
+                          }
+                          className="w-24"
+                        />
+                      ) : (
+                        <span className="font-medium">
+                          {channel.phan_tram_phi}%
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {editingChannelId === channel.id ? (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => saveChannelPercentage(channel.id)}
+                            className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                          >
+                            Lưu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelEditingChannel}
+                            className="inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium hover:bg-slate-100"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
-                          onClick={() => saveChannelPercentage(channel.id)}
-                          className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                        >
-                          Lưu
-                        </button>
-                        <button
-                          type="button"
-                          onClick={cancelEditingChannel}
+                          onClick={() => startEditingChannel(channel)}
                           className="inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium hover:bg-slate-100"
                         >
-                          Hủy
+                          Sửa
                         </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => startEditingChannel(channel)}
-                        className="inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium hover:bg-slate-100"
-                      >
-                        Sửa
-                      </button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
 
@@ -454,7 +546,8 @@ export default function ReportsPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Xác nhận chốt sổ cuối năm</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Thao tác này sẽ xuất file Excel, lưu số dư đầu kỳ và xóa lịch sử giao dịch cũ.
+                  Thao tác này sẽ xuất file Excel, lưu số dư đầu kỳ và xóa lịch
+                  sử giao dịch cũ.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -471,24 +564,26 @@ export default function ReportsPage() {
           <CardTitle>Top hàng bán chạy</CardTitle>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Sản phẩm</TableHead>
-                <TableHead>Số lượng bán</TableHead>
-                <TableHead>Doanh thu</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {topProducts.map((item) => (
-                <TableRow key={item.name}>
-                  <TableCell>{item.name}</TableCell>
-                  <TableCell>{item.qty}</TableCell>
-                  <TableCell>{formatMoneyViWithUnit(item.revenue)}</TableCell>
+          <div className="overflow-x-auto rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Sản phẩm</TableHead>
+                  <TableHead>Số lượng bán</TableHead>
+                  <TableHead>Doanh thu</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {topProducts.map((item) => (
+                  <TableRow key={item.name}>
+                    <TableCell>{item.name}</TableCell>
+                    <TableCell>{item.qty}</TableCell>
+                    <TableCell>{formatMoneyViWithUnit(item.revenue)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
 
@@ -501,8 +596,9 @@ export default function ReportsPage() {
             <DatabaseZap className="h-4 w-4" />
             <AlertTitle>Cảnh báo quan trọng</AlertTitle>
             <AlertDescription>
-              Chốt sổ sẽ xuất và XÓA VĨNHỄU tất cả dữ liệu của tháng được chọn. Hành động này không thể hoàn tác.
-              Sản phẩm, tồn kho và đối tác sẽ được giữ lại.
+              Chốt sổ sẽ xuất và XÓA VĨNHỄU tất cả dữ liệu của tháng được chọn.
+              Hành động này không thể hoàn tác. Sản phẩm, tồn kho và đối tác sẽ
+              được giữ lại.
             </AlertDescription>
           </Alert>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -534,7 +630,10 @@ export default function ReportsPage() {
             </div>
           </div>
           <AlertDialog>
-            <AlertDialogTrigger className="inline-flex shrink-0 items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground shadow hover:bg-destructive/90 h-9 px-4 py-2 w-full" disabled={closing}>
+            <AlertDialogTrigger
+              className="inline-flex shrink-0 items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground shadow hover:bg-destructive/90 h-9 px-4 py-2 w-full"
+              disabled={closing}
+            >
               <DatabaseZap className="h-4 w-4 mr-2" />
               {closing ? "Đang chốt sổ..." : "Chốt sổ tháng này"}
             </AlertDialogTrigger>
@@ -542,9 +641,12 @@ export default function ReportsPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Xác nhận chốt sổ</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Bạn có chắc chắn muốn chốt sổ tháng {closeMonth}/{closeYear}? Hành động này sẽ:
+                  Bạn có chắc chắn muốn chốt sổ tháng {closeMonth}/{closeYear}?
+                  Hành động này sẽ:
                   <ul className="list-disc list-inside mt-2 space-y-1">
-                    <li>Xuất dữ liệu (đơn hàng, phiếu nhập, chi phí, lịch sử kho)</li>
+                    <li>
+                      Xuất dữ liệu (đơn hàng, phiếu nhập, chi phí, lịch sử kho)
+                    </li>
                     <li>Xóa vĩnh viễn tất cả dữ liệu của tháng này</li>
                     <li>Giữ lại sản phẩm, tồn kho và đối tác</li>
                   </ul>
@@ -552,7 +654,9 @@ export default function ReportsPage() {
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Hủy</AlertDialogCancel>
-                <AlertDialogAction onClick={handleMonthEndClose}>Xác nhận chốt sổ</AlertDialogAction>
+                <AlertDialogAction onClick={handleMonthEndClose}>
+                  Xác nhận chốt sổ
+                </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

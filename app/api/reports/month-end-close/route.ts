@@ -11,12 +11,16 @@ const MonthEndCloseSchema = z.object({
 
 export async function POST(req: Request) {
   const session = await getSession();
-  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  if (!session)
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
   const body = await req.json().catch(() => null);
   const parsed = MonthEndCloseSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ message: "Dữ liệu không hợp lệ." }, { status: 400 });
+    return NextResponse.json(
+      { message: "Dữ liệu không hợp lệ." },
+      { status: 400 },
+    );
   }
 
   const { month, year } = parsed.data;
@@ -59,7 +63,13 @@ export async function POST(req: Request) {
         .select("*")
         .in(
           "id_hoa_don",
-          (await sb.from("hoa_don_ban").select("id").like("ngay_tao", `${monthStr}%`).eq("tai_khoan_id", session.accountId)).data?.map((i) => i.id) || []
+          (
+            await sb
+              .from("hoa_don_ban")
+              .select("id")
+              .like("ngay_tao", `${monthStr}%`)
+              .eq("tai_khoan_id", session.accountId)
+          ).data?.map((i) => i.id) || [],
         )
         .eq("tai_khoan_id", session.accountId),
     ]);
@@ -75,17 +85,27 @@ export async function POST(req: Request) {
 
     // Delete records (cascade will handle related records)
     const deleteErrors = [];
-    
+
     // Delete invoice details first (no cascade for this table)
     const { error: detailDeleteError } = await sb
       .from("chi_tiet_hoa_don")
       .delete()
       .in(
         "id_hoa_don",
-        (await sb.from("hoa_don_ban").select("id").like("ngay_tao", `${monthStr}%`).eq("tai_khoan_id", session.accountId)).data?.map((i) => i.id) || []
+        (
+          await sb
+            .from("hoa_don_ban")
+            .select("id")
+            .like("ngay_tao", `${monthStr}%`)
+            .eq("tai_khoan_id", session.accountId)
+        ).data?.map((i) => i.id) || [],
       )
       .eq("tai_khoan_id", session.accountId);
-    if (detailDeleteError) deleteErrors.push({ table: "chi_tiet_hoa_don", error: detailDeleteError.message });
+    if (detailDeleteError)
+      deleteErrors.push({
+        table: "chi_tiet_hoa_don",
+        error: detailDeleteError.message,
+      });
 
     // Delete invoices
     const { error: invoiceDeleteError } = await sb
@@ -93,7 +113,11 @@ export async function POST(req: Request) {
       .delete()
       .like("ngay_tao", `${monthStr}%`)
       .eq("tai_khoan_id", session.accountId);
-    if (invoiceDeleteError) deleteErrors.push({ table: "hoa_don_ban", error: invoiceDeleteError.message });
+    if (invoiceDeleteError)
+      deleteErrors.push({
+        table: "hoa_don_ban",
+        error: invoiceDeleteError.message,
+      });
 
     // Delete ledger entries
     const { error: ledgerDeleteError } = await sb
@@ -101,7 +125,11 @@ export async function POST(req: Request) {
       .delete()
       .like("ngay_tao", `${monthStr}%`)
       .eq("tai_khoan_id", session.accountId);
-    if (ledgerDeleteError) deleteErrors.push({ table: "lich_su_kho", error: ledgerDeleteError.message });
+    if (ledgerDeleteError)
+      deleteErrors.push({
+        table: "lich_su_kho",
+        error: ledgerDeleteError.message,
+      });
 
     // Delete purchase orders
     const { error: purchaseDeleteError } = await sb
@@ -109,7 +137,11 @@ export async function POST(req: Request) {
       .delete()
       .like("ngay_tao", `${monthStr}%`)
       .eq("tai_khoan_id", session.accountId);
-    if (purchaseDeleteError) deleteErrors.push({ table: "phieu_nhap", error: purchaseDeleteError.message });
+    if (purchaseDeleteError)
+      deleteErrors.push({
+        table: "phieu_nhap",
+        error: purchaseDeleteError.message,
+      });
 
     // Delete daily expenses
     const { error: expenseDeleteError } = await sb
@@ -117,13 +149,16 @@ export async function POST(req: Request) {
       .delete()
       .like("ngay_chi_phi", `${monthStr}%`)
       .eq("tai_khoan_id", session.accountId);
-    if (expenseDeleteError) deleteErrors.push({ table: "chi_phi_quang_cao", error: expenseDeleteError.message });
+    if (expenseDeleteError)
+      deleteErrors.push({
+        table: "chi_phi_quang_cao",
+        error: expenseDeleteError.message,
+      });
 
     if (deleteErrors.length > 0) {
-      console.error("Delete errors:", deleteErrors);
       return NextResponse.json(
         { message: "Có lỗi khi xóa dữ liệu", errors: deleteErrors },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -139,10 +174,9 @@ export async function POST(req: Request) {
       exportData,
     });
   } catch (error) {
-    console.error("Month-end close error:", error);
     return NextResponse.json(
       { message: "Lỗi khi thực hiện chốt sổ" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

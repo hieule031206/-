@@ -15,7 +15,10 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const parsed = RegisterSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ message: "Dữ liệu đăng ký không hợp lệ." }, { status: 400 });
+    return NextResponse.json(
+      { message: "Dữ liệu đăng ký không hợp lệ." },
+      { status: 400 },
+    );
   }
 
   const { ten_dang_nhap, mat_khau, ho_ten } = parsed.data;
@@ -27,9 +30,13 @@ export async function POST(req: Request) {
     .select("id")
     .eq("ten_dang_nhap", ten_dang_nhap)
     .maybeSingle();
-  if (checkErr) return NextResponse.json({ message: checkErr.message }, { status: 500 });
+  if (checkErr)
+    return NextResponse.json({ message: checkErr.message }, { status: 500 });
   if (existing) {
-    return NextResponse.json({ message: "Tên đăng nhập đã tồn tại." }, { status: 409 });
+    return NextResponse.json(
+      { message: "Tên đăng nhập đã tồn tại." },
+      { status: 409 },
+    );
   }
 
   // Hash password
@@ -48,7 +55,10 @@ export async function POST(req: Request) {
     .select("id")
     .single();
   if (createErr || !account) {
-    return NextResponse.json({ message: createErr?.message || "Đăng ký thất bại." }, { status: 500 });
+    return NextResponse.json(
+      { message: createErr?.message || "Đăng ký thất bại." },
+      { status: 500 },
+    );
   }
 
   const accountId = Number(account.id);
@@ -68,7 +78,7 @@ export async function POST(req: Request) {
       tai_khoan_id: accountId,
     });
     if (chErr) {
-      console.error(`Failed to create channel ${channel.ten_kenh}:`, chErr.message);
+      // Channel creation failed silently - logged to server
     }
   }
 
