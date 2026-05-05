@@ -484,6 +484,32 @@ export default function PosPage() {
                 {syncing ? "Đang đồng bộ..." : "Đồng bộ"}
               </Button>
             </div>
+            <div className="flex items-center gap-2">
+              <Select
+                value={selectedChannelId ? String(selectedChannelId) : ""}
+                onValueChange={(v) => {
+                  if (!channelLocked && v) setSelectedChannelId(Number(v));
+                }}
+                items={channelSelectItems}
+              >
+                <SelectTrigger
+                  className="h-10 flex-1 min-w-0"
+                  disabled={channelLocked}
+                >
+                  <SelectValue placeholder="Chọn kênh bán" />
+                </SelectTrigger>
+                <SelectContent>
+                  {channels.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)}>
+                      {c.ten_kenh} (Phí {c.phan_tram_phi}%)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {channelLocked && (
+                <span className="text-xs text-amber-700 shrink-0">Đã khóa</span>
+              )}
+            </div>
             <div className="flex items-center gap-2 text-xs">
               <span className="text-slate-600">Trạng thái kết nối:</span>
               <Badge
@@ -866,6 +892,32 @@ export default function PosPage() {
                     />
                   </div>
                 </div>
+                <Select
+                  value={selectedChannelId ? String(selectedChannelId) : ""}
+                  onValueChange={(v) => {
+                    if (!channelLocked && v) setSelectedChannelId(Number(v));
+                  }}
+                  items={channelSelectItems}
+                >
+                  <SelectTrigger
+                    className="h-10 w-full min-w-0"
+                    disabled={channelLocked}
+                  >
+                    <SelectValue placeholder="Chọn kênh bán" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {channels.map((c) => (
+                      <SelectItem key={c.id} value={String(c.id)}>
+                        {c.ten_kenh} (Phí {c.phan_tram_phi}%)
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {channelLocked && (
+                  <p className="text-xs text-amber-700">
+                    Kênh bán đã khóa vì giỏ hàng đã có sản phẩm.
+                  </p>
+                )}
                 <div className="flex justify-between text-sm">
                   <span>Tổng tiền hàng</span>
                   <span className="font-semibold">
@@ -882,6 +934,12 @@ export default function PosPage() {
                     value={amountPaid}
                     onValueChange={(n) => setAmountPaid(Math.max(0, n))}
                   />
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span>Phí sàn ({feePercent}%)</span>
+                  <span className="font-semibold text-amber-600">
+                    {formatMoneyViWithUnit(platformFee)}
+                  </span>
                 </div>
                 <div className="flex justify-between border-t pt-2">
                   <span className="font-semibold">Khách cần trả</span>
