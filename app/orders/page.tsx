@@ -883,7 +883,8 @@ export default function OrdersPage() {
           placeholder="Tìm theo mã hóa đơn hoặc mã khách..."
           emptyHint="Không có hóa đơn khớp."
         />
-        <div className="max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border -webkit-overflow-scrolling: touch">
+        {/* Desktop Table */}
+        <div className="hidden md:block max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -946,6 +947,79 @@ export default function OrdersPage() {
               ))}
             </TableBody>
           </Table>
+        </div>
+
+        {/* Mobile Card List */}
+        <div className="md:hidden h-[calc(100vh-250px)] overflow-y-auto space-y-2">
+          {filteredOrders.length === 0 && (
+            <div className="flex h-28 items-center justify-center text-sm text-slate-500">
+              Không có đơn hàng nào.
+            </div>
+          )}
+          {filteredOrders.map((order) => (
+            <Card
+              key={order.id}
+              className="overflow-hidden cursor-pointer"
+              onClick={() => openDetailModal(order.id)}
+            >
+              <CardContent className="p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold">#{order.id}</p>
+                      <Badge
+                        className={`text-[10px] px-1.5 py-0 ${
+                          order.status === "Đã thanh toán"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : order.status === "Còn nợ"
+                              ? "bg-amber-100 text-amber-700"
+                              : "bg-red-100 text-red-700"
+                        }`}
+                      >
+                        {order.status}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-slate-600 truncate">
+                      {order.customer}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                      <span>
+                        {new Date(order.createdAt).toLocaleDateString("vi-VN")}
+                      </span>
+                      <span>{order.channel}</span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-semibold text-sm">
+                      {formatMoneyViWithUnit(order.total)}
+                    </p>
+                    <p className="text-xs text-emerald-600">
+                      Lãi: {formatMoneyViWithUnit(order.profit)}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2 flex justify-end">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-100">
+                      <MoreHorizontal className="h-4 w-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        className="text-red-600 focus:text-red-700"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCancelTargetId(order.id);
+                        }}
+                        disabled={order.status === "Đã hủy"}
+                      >
+                        Hủy đơn
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
 
         <AlertDialog

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { MoreVertical, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { SearchWithSuggestions } from "@/components/search-with-suggestions";
 import { CurrencyInput } from "@/components/currency-input";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -104,42 +105,92 @@ function PartnerTable({
   onRowDoubleClick?: (row: MasterPartner) => void;
 }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Tên</TableHead>
-          <TableHead>Số điện thoại</TableHead>
-          <TableHead>Địa chỉ</TableHead>
-          <TableHead>Tổng đơn hàng</TableHead>
-          <TableHead>Tổng chi tiêu</TableHead>
-          <TableHead>Công nợ</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
+    <>
+      {/* Desktop Table */}
+      <div className="hidden md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Tên</TableHead>
+              <TableHead>Số điện thoại</TableHead>
+              <TableHead>Địa chỉ</TableHead>
+              <TableHead>Tổng đơn hàng</TableHead>
+              <TableHead>Tổng chi tiêu</TableHead>
+              <TableHead>Công nợ</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((item) => (
+              <TableRow
+                key={`${item.name}-${item.phone}`}
+                onDoubleClick={() => onRowDoubleClick?.(item)}
+                className={onRowDoubleClick ? "cursor-pointer" : ""}
+              >
+                <TableCell className="font-medium">{item.name}</TableCell>
+                <TableCell>{item.phone}</TableCell>
+                <TableCell>{item.address}</TableCell>
+                <TableCell>{item.orders}</TableCell>
+                <TableCell>{formatMoneyViWithUnit(item.amount)}</TableCell>
+                <TableCell
+                  className={
+                    Number(item.debtAmount ?? 0) > 0
+                      ? "font-semibold text-red-600"
+                      : ""
+                  }
+                >
+                  {formatMoneyViWithUnit(Number(item.debtAmount ?? 0))}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* Mobile Card List */}
+      <div className="md:hidden space-y-2">
+        {rows.length === 0 && (
+          <div className="flex h-28 items-center justify-center text-sm text-slate-500">
+            Không có đối tác nào.
+          </div>
+        )}
         {rows.map((item) => (
-          <TableRow
+          <Card
             key={`${item.name}-${item.phone}`}
-            onDoubleClick={() => onRowDoubleClick?.(item)}
-            className={onRowDoubleClick ? "cursor-pointer" : ""}
+            className={`overflow-hidden ${onRowDoubleClick ? "cursor-pointer" : ""}`}
+            onClick={() => onRowDoubleClick?.(item)}
           >
-            <TableCell className="font-medium">{item.name}</TableCell>
-            <TableCell>{item.phone}</TableCell>
-            <TableCell>{item.address}</TableCell>
-            <TableCell>{item.orders}</TableCell>
-            <TableCell>{formatMoneyViWithUnit(item.amount)}</TableCell>
-            <TableCell
-              className={
-                Number(item.debtAmount ?? 0) > 0
-                  ? "font-semibold text-red-600"
-                  : ""
-              }
-            >
-              {formatMoneyViWithUnit(Number(item.debtAmount ?? 0))}
-            </TableCell>
-          </TableRow>
+            <CardContent className="p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold truncate">{item.name}</p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                    <span>{item.phone}</span>
+                    {item.address && (
+                      <span className="truncate">{item.address}</span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                    <span>{item.orders} đơn</span>
+                    <span>{formatMoneyViWithUnit(item.amount)}</span>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  {Number(item.debtAmount ?? 0) > 0 ? (
+                    <Badge className="bg-red-100 text-red-700 text-[10px] px-1.5 py-0">
+                      Nợ: {formatMoneyViWithUnit(Number(item.debtAmount ?? 0))}
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-emerald-100 text-emerald-700 text-[10px] px-1.5 py-0">
+                      Hết nợ
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         ))}
-      </TableBody>
-    </Table>
+      </div>
+    </>
   );
 }
 

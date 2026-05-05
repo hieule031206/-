@@ -461,8 +461,9 @@ export default function ReportsPage() {
         <CardHeader>
           <CardTitle>Quản lý tỷ lệ phí kênh bán</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto rounded-md border">
+        <CardContent className="p-2 md:p-6">
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto rounded-md border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -527,6 +528,65 @@ export default function ReportsPage() {
               </TableBody>
             </Table>
           </div>
+
+          {/* Mobile Card List */}
+          <div className="md:hidden space-y-2">
+            {channels.map((channel) => (
+              <Card key={channel.id} className="overflow-hidden">
+                <CardContent className="p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold">{channel.ten_kenh}</p>
+                      {editingChannelId === channel.id ? (
+                        <Input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="100"
+                          value={editingPercentage}
+                          onChange={(e) =>
+                            setEditingPercentage(Number(e.target.value) || 0)
+                          }
+                          className="w-24 h-8 mt-1"
+                          inputMode="decimal"
+                        />
+                      ) : (
+                        <p className="text-sm text-slate-500">
+                          Phí: {channel.phan_tram_phi}%
+                        </p>
+                      )}
+                    </div>
+                    {editingChannelId === channel.id ? (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => saveChannelPercentage(channel.id)}
+                          className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                        >
+                          Lưu
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelEditingChannel}
+                          className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-md border px-3 text-xs font-medium hover:bg-slate-100"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => startEditingChannel(channel)}
+                        className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-md border px-3 text-xs font-medium hover:bg-slate-100"
+                      >
+                        Sửa
+                      </button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         </CardContent>
       </Card>
 
@@ -563,8 +623,9 @@ export default function ReportsPage() {
         <CardHeader>
           <CardTitle>Top hàng bán chạy</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto rounded-md border">
+        <CardContent className="p-2 md:p-6">
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto rounded-md border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -583,6 +644,30 @@ export default function ReportsPage() {
                 ))}
               </TableBody>
             </Table>
+          </div>
+
+          {/* Mobile Card List */}
+          <div className="md:hidden space-y-2">
+            {topProducts.length === 0 && (
+              <div className="flex h-28 items-center justify-center text-sm text-slate-500">
+                Chưa có dữ liệu.
+              </div>
+            )}
+            {topProducts.map((item) => (
+              <Card key={item.name} className="overflow-hidden">
+                <CardContent className="p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold truncate">{item.name}</p>
+                      <p className="text-xs text-slate-500">SL: {item.qty}</p>
+                    </div>
+                    <p className="font-semibold text-sm shrink-0">
+                      {formatMoneyViWithUnit(item.revenue)}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         </CardContent>
       </Card>

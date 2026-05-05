@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ImageIcon, Pencil, Plus } from "lucide-react";
+import { ImageIcon, MoreVertical, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { CurrencyInput } from "@/components/currency-input";
@@ -552,7 +552,7 @@ export default function ProductsPage() {
 
   return (
     <Card>
-      <CardHeader className="space-y-4">
+      <CardHeader className="space-y-4 p-3 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle>Quản lý Hàng hóa</CardTitle>
           <div className="flex items-center gap-2">
@@ -602,7 +602,7 @@ export default function ProductsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-[1fr_auto] gap-2 md:grid-cols-3 md:gap-3">
           <SearchWithSuggestions
             value={search}
             onValueChange={setSearch}
@@ -636,8 +636,9 @@ export default function ProductsPage() {
         </div>
       </CardHeader>
 
-      <CardContent>
-        <div className="max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border -webkit-overflow-scrolling: touch">
+      <CardContent className="p-2 md:p-6">
+        {/* Desktop Table */}
+        <div className="hidden md:block max-h-[min(70vh,40rem)] overflow-y-auto overflow-x-auto rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -734,6 +735,75 @@ export default function ProductsPage() {
               ))}
             </TableBody>
           </Table>
+        </div>
+
+        {/* Mobile Card List */}
+        <div className="md:hidden h-[calc(100vh-250px)] overflow-y-auto space-y-2">
+          {filteredProducts.length === 0 && (
+            <div className="flex h-28 items-center justify-center text-sm text-slate-500">
+              Không tìm thấy sản phẩm.
+            </div>
+          )}
+          {filteredProducts.map((item) => (
+            <Card key={item.id} className="overflow-hidden">
+              <CardContent className="p-3">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border bg-slate-50">
+                    <ImageIcon className="h-5 w-5 text-slate-500" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold truncate">{item.name}</p>
+                      <Badge
+                        variant={
+                          item.trang_thai === "dang_ban"
+                            ? "default"
+                            : "secondary"
+                        }
+                        className={
+                          item.trang_thai === "dang_ban"
+                            ? "bg-emerald-100 text-emerald-700 text-[10px] px-1.5 py-0"
+                            : "bg-slate-100 text-slate-700 text-[10px] px-1.5 py-0"
+                        }
+                      >
+                        {item.trang_thai === "dang_ban"
+                          ? "Đang bán"
+                          : "Ngừng bán"}
+                      </Badge>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                      <span>{item.sku}</span>
+                      <span>
+                        {item.baseUnit}
+                        {item.hasConversionUnit
+                          ? ` · 1 ${item.convertedUnitName} = ${item.conversionRatio} ${item.baseUnit}`
+                          : ""}
+                      </span>
+                      <Badge
+                        className={`text-[10px] px-1.5 py-0 ${
+                          item.stock > 10
+                            ? "bg-emerald-100 text-emerald-700"
+                            : item.stock < 5
+                              ? "bg-red-100 text-red-700"
+                              : "bg-orange-100 text-orange-700"
+                        }`}
+                      >
+                        Tồn: {item.stock}
+                      </Badge>
+                    </div>
+                  </div>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 shrink-0"
+                    onClick={() => openEdit(item)}
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       </CardContent>
     </Card>

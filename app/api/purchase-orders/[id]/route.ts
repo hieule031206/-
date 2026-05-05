@@ -52,7 +52,8 @@ export async function GET(
   const { data: items, error: itemErr } = await sb
     .from("chi_tiet_nhap")
     .select("id_san_pham, so_luong, gia_nhap, san_pham:san_pham(ten_sp)")
-    .eq("id_phieu_nhap", receiptId);
+    .eq("id_phieu_nhap", receiptId)
+    .eq("tai_khoan_id", session.accountId);
   if (itemErr)
     return NextResponse.json({ message: itemErr.message }, { status: 500 });
 

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // NOTE: We use Route Handlers (API) + Prisma, so this app must run in server mode.
+  // NOTE: We use Route Handlers (API) + Supabase, so this app must run in server mode.
   // Static export ("output: export") is not compatible with API routes/database access.
   trailingSlash: true,
 };

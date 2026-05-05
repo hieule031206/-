@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { CurrencyInput } from "@/components/currency-input";
@@ -583,12 +583,34 @@ export default function InventoryPage() {
     <Card className="h-full">
       <CardContent className="p-4">
         <Tabs defaultValue="stock" className="space-y-4">
-          <TabsList>
-            <TabsTrigger value="stock">Tồn kho hiện tại</TabsTrigger>
-            <TabsTrigger value="purchase">Nhập hàng mới</TabsTrigger>
-            <TabsTrigger value="import-history">Lịch sử nhập kho</TabsTrigger>
-            <TabsTrigger value="ledger">Lịch sử kho</TabsTrigger>
-          </TabsList>
+          <div className="overflow-x-auto -mx-1 px-1">
+            <TabsList className="inline-flex w-auto min-w-full md:w-full">
+              <TabsTrigger
+                value="stock"
+                className="min-h-[44px] text-xs md:text-sm"
+              >
+                Tồn kho hiện tại
+              </TabsTrigger>
+              <TabsTrigger
+                value="purchase"
+                className="min-h-[44px] text-xs md:text-sm"
+              >
+                Nhập hàng mới
+              </TabsTrigger>
+              <TabsTrigger
+                value="import-history"
+                className="min-h-[44px] text-xs md:text-sm"
+              >
+                Lịch sử nhập kho
+              </TabsTrigger>
+              <TabsTrigger
+                value="ledger"
+                className="min-h-[44px] text-xs md:text-sm"
+              >
+                Lịch sử kho
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
           <TabsContent value="stock">
             <Card>
@@ -596,7 +618,8 @@ export default function InventoryPage() {
                 <CardTitle className="text-base">Tồn kho hiện tại</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="max-h-[min(70vh,36rem)] overflow-y-auto overflow-x-auto rounded-md border">
+                {/* Desktop Table */}
+                <div className="hidden md:block max-h-[min(70vh,36rem)] overflow-y-auto overflow-x-auto rounded-md border">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -641,6 +664,53 @@ export default function InventoryPage() {
                       })}
                     </TableBody>
                   </Table>
+                </div>
+
+                {/* Mobile Card List */}
+                <div className="md:hidden h-[calc(100vh-280px)] overflow-y-auto space-y-2">
+                  {stockProducts.length === 0 && (
+                    <div className="flex h-28 items-center justify-center text-sm text-slate-500">
+                      Không có sản phẩm tồn kho.
+                    </div>
+                  )}
+                  {stockProducts.map((item) => {
+                    const isLowStock = item.currentStock <= item.minStock;
+                    return (
+                      <Card
+                        key={item.id}
+                        className={`overflow-hidden ${isLowStock ? "border-red-200 bg-red-50/30" : ""}`}
+                      >
+                        <CardContent className="p-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <p
+                                className={`font-semibold truncate ${isLowStock ? "text-red-700" : ""}`}
+                              >
+                                {item.name}
+                              </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                                <span>{item.baseUnit}</span>
+                                <span>
+                                  MAC: {formatMoneyViWithUnit(item.mac)}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="shrink-0">
+                              {isLowStock ? (
+                                <Badge className="bg-red-100 text-red-700 text-[10px] px-1.5 py-0">
+                                  {item.currentStock} (Sắp hết)
+                                </Badge>
+                              ) : (
+                                <Badge className="bg-emerald-100 text-emerald-700 text-[10px] px-1.5 py-0">
+                                  Tồn: {item.currentStock}
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -702,7 +772,8 @@ export default function InventoryPage() {
               </select>
             </div>
 
-            <div className="max-h-[min(70vh,36rem)] overflow-y-auto overflow-x-auto rounded-md border">
+            {/* Desktop Table */}
+            <div className="hidden md:block max-h-[min(70vh,36rem)] overflow-y-auto overflow-x-auto rounded-md border">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -746,10 +817,56 @@ export default function InventoryPage() {
                 </TableBody>
               </Table>
             </div>
+
+            {/* Mobile Card List */}
+            <div className="md:hidden h-[calc(100vh-300px)] overflow-y-auto space-y-2">
+              {filteredReceipts.length === 0 && (
+                <div className="flex h-28 items-center justify-center text-sm text-slate-500">
+                  Không có phiếu nhập nào.
+                </div>
+              )}
+              {filteredReceipts.map((r) => (
+                <Card
+                  key={r.id}
+                  className="overflow-hidden cursor-pointer"
+                  onClick={() => openReceiptDetail(r.id)}
+                >
+                  <CardContent className="p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-semibold">PN #{r.id}</p>
+                          <Badge className="bg-slate-100 text-slate-700 text-[10px] px-1.5 py-0">
+                            {r.status}
+                          </Badge>
+                        </div>
+                        <p className="text-sm text-slate-600 truncate">
+                          {r.supplierName}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {new Date(r.date).toLocaleDateString("vi-VN")}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-semibold text-sm">
+                          {formatMoneyViWithUnit(r.totalAmount)}
+                        </p>
+                        {r.debtAmount > 0 && (
+                          <Badge className="bg-red-100 text-red-700 text-[10px] px-1.5 py-0">
+                            Nợ: {formatMoneyViWithUnit(r.debtAmount)}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
           </TabsContent>
 
-          <TabsContent value="purchase" className="space-y-4">
-            <Card className="border-orange-300 bg-orange-50/60">
+          <TabsContent value="purchase" className="space-y-2 md:space-y-4">
+            {/* Desktop only: MAC formula card */}
+            <Card className="hidden md:block border-orange-300 bg-orange-50/60">
               <CardContent className="space-y-2 p-4">
                 <h3 className="font-semibold text-orange-900">
                   Công thức MAC sau nhập hàng
@@ -762,11 +879,12 @@ export default function InventoryPage() {
             </Card>
 
             <Card>
-              <CardHeader>
+              <CardHeader className="p-3 md:p-6">
                 <CardTitle className="text-base">Tạo phiếu nhập hàng</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <CardContent className="space-y-2 md:space-y-4 p-3 pt-0 md:p-6 md:pt-0">
+                {/* Desktop: stacked layout with labels */}
+                <div className="hidden md:grid grid-cols-1 gap-3 lg:grid-cols-2">
                   <div className="space-y-1">
                     <p className="text-sm text-muted-foreground">
                       Nhà cung cấp
@@ -834,12 +952,81 @@ export default function InventoryPage() {
                     </Select>
                   </div>
                 </div>
-                <Button onClick={addProductToPo}>
-                  <Plus className="mr-2 h-4 w-4" />
+
+                {/* Mobile: side-by-side search row, no labels */}
+                <div className="md:hidden flex gap-2">
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <SearchWithSuggestions
+                      value={supplierSearch}
+                      onValueChange={setSupplierSearch}
+                      suggestions={supplierPickSuggestions}
+                      onSelect={(s) => {
+                        setSupplierId(String(s.id));
+                        setSupplierSearch(s.name);
+                      }}
+                      placeholder="NCC..."
+                      emptyHint="Không có NCC khớp."
+                    />
+                    <Select
+                      value={supplierId}
+                      onValueChange={(value) => value && setSupplierId(value)}
+                      items={supplierSelectItems}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Chọn NCC" />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-60 overflow-y-auto">
+                        {filteredSuppliers.map((sup) => (
+                          <SelectItem key={sup.id} value={String(sup.id)}>
+                            {sup.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <SearchWithSuggestions
+                      value={productSearch}
+                      onValueChange={setProductSearch}
+                      suggestions={productPickSuggestions}
+                      onSelect={(p) => {
+                        setSelectedProductId(p.id);
+                        setProductSearch(p.name);
+                      }}
+                      placeholder="Sản phẩm..."
+                      emptyHint="Không có SP khớp."
+                    />
+                    <Select
+                      value={selectedProductId}
+                      onValueChange={(value) =>
+                        value && setSelectedProductId(value)
+                      }
+                      items={productSelectItems}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue placeholder="Chọn SP" />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-60 overflow-y-auto">
+                        {filteredProductOptions.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <Button
+                  onClick={addProductToPo}
+                  className="h-10 md:h-10 w-full md:w-auto text-xs md:text-sm"
+                >
+                  <Plus className="mr-1.5 h-3.5 w-3.5 md:mr-2 md:h-4 md:w-4" />
                   Thêm vào phiếu nhập
                 </Button>
 
-                <div className="max-h-[min(50vh,24rem)] overflow-y-auto overflow-x-auto rounded-md border">
+                {/* Desktop Table */}
+                <div className="hidden md:block max-h-[min(50vh,24rem)] overflow-y-auto overflow-x-auto rounded-md border">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -903,50 +1090,150 @@ export default function InventoryPage() {
                   </Table>
                 </div>
 
-                <div className="flex flex-col gap-3 border-t pt-3 md:flex-row md:items-center md:justify-between">
-                  <p className="text-sm text-slate-600">
-                    Nhà cung cấp:{" "}
-                    <span className="font-medium">
-                      {suppliers.find((s) => String(s.id) === supplierId)
-                        ?.name ?? "Chưa chọn"}
-                    </span>
-                  </p>
-                  <div className="text-right">
-                    <p className="text-sm text-slate-500">Tổng tiền nhập</p>
-                    <p className="text-xl font-bold text-slate-900">
-                      {formatMoneyViWithUnit(totalImport)}
-                    </p>
-                  </div>
+                {/* Mobile: condensed single-row product list */}
+                <div className="md:hidden max-h-[350px] overflow-y-auto overflow-x-hidden rounded-md border divide-y">
+                  {purchaseItems.length === 0 && (
+                    <div className="flex h-16 items-center justify-center text-xs text-slate-500">
+                      Chưa có sản phẩm.
+                    </div>
+                  )}
+                  {purchaseItems.map((item) => (
+                    <div
+                      key={item.productId}
+                      className="flex items-center gap-1.5 px-2 py-1.5 overflow-hidden"
+                    >
+                      <p
+                        className="flex-1 min-w-0 max-w-[120px] text-xs font-medium truncate"
+                        title={item.name}
+                      >
+                        {item.name}
+                      </p>
+                      <Input
+                        type="number"
+                        value={item.importQty}
+                        onChange={(e) =>
+                          updatePurchaseItem(
+                            item.productId,
+                            "importQty",
+                            Number(e.target.value),
+                          )
+                        }
+                        className="h-7 w-14 shrink-0 text-[11px] px-1 text-center"
+                        inputMode="numeric"
+                      />
+                      <CurrencyInput
+                        value={item.importPrice}
+                        onValueChange={(n) =>
+                          updatePurchaseItem(item.productId, "importPrice", n)
+                        }
+                        className="h-7 w-20 shrink-0 text-[11px] px-1"
+                      />
+                      <p className="min-w-[60px] w-16 shrink-0 text-right text-[11px] font-semibold text-emerald-700">
+                        {formatMoneyViWithUnit(
+                          item.importQty * item.importPrice,
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updatePurchaseItem(item.productId, "importQty", 0)
+                        }
+                        className="shrink-0 flex h-7 w-7 items-center justify-center rounded text-red-500 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
-                <div className="space-y-1">
-                  <p className="text-sm">Đã thanh toán NCC (VND)</p>
-                  <CurrencyInput
-                    value={amountPaid}
-                    onValueChange={(n) => setAmountPaid(Math.max(0, n))}
-                  />
-                </div>
-                <p
-                  className={
-                    supplierDebt > 0
-                      ? "text-sm font-semibold text-red-600"
-                      : "text-sm font-semibold text-emerald-700"
-                  }
-                >
-                  {supplierDebt > 0
-                    ? `Công nợ NCC: ${formatMoneyViWithUnit(supplierDebt)}`
-                    : "Không còn công nợ nhà cung cấp"}
-                </p>
 
-                <Button
-                  size="lg"
-                  className="h-12 w-full text-base font-bold"
-                  onClick={createPurchaseOrder}
-                  disabled={!supplierId || purchaseItems.length === 0}
-                >
-                  TẠO PHIẾU NHẬP
-                </Button>
+                {/* Desktop Summary & Action (inline) */}
+                <div className="hidden md:block space-y-3">
+                  <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                    <p className="text-sm text-slate-600">
+                      Nhà cung cấp:{" "}
+                      <span className="font-medium">
+                        {suppliers.find((s) => String(s.id) === supplierId)
+                          ?.name ?? "Chưa chọn"}
+                      </span>
+                    </p>
+                    <div className="text-right">
+                      <p className="text-sm text-slate-500">Tổng tiền nhập</p>
+                      <p className="text-xl font-bold text-slate-900">
+                        {formatMoneyViWithUnit(totalImport)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-sm">Đã thanh toán NCC (VND)</p>
+                    <CurrencyInput
+                      value={amountPaid}
+                      onValueChange={(n) => setAmountPaid(Math.max(0, n))}
+                    />
+                  </div>
+                  <p
+                    className={
+                      supplierDebt > 0
+                        ? "text-sm font-semibold text-red-600"
+                        : "text-sm font-semibold text-emerald-700"
+                    }
+                  >
+                    {supplierDebt > 0
+                      ? `Công nợ NCC: ${formatMoneyViWithUnit(supplierDebt)}`
+                      : "Không còn công nợ nhà cung cấp"}
+                  </p>
+                  <Button
+                    size="lg"
+                    className="h-12 w-full text-base font-bold"
+                    onClick={createPurchaseOrder}
+                    disabled={!supplierId || purchaseItems.length === 0}
+                  >
+                    TẠO PHIẾU NHẬP
+                  </Button>
+                </div>
+
+                {/* Spacer for mobile fixed footer */}
+                <div className="md:hidden h-52" />
               </CardContent>
             </Card>
+
+            {/* Mobile Fixed Footer */}
+            <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-slate-200 bg-slate-950 shadow-[0_-4px_12px_rgba(0,0,0,0.15)] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] space-y-2">
+              <div className="space-y-1">
+                <p className="text-xs text-slate-400">
+                  Đã thanh toán NCC (VND)
+                </p>
+                <CurrencyInput
+                  value={amountPaid}
+                  onValueChange={(n) => setAmountPaid(Math.max(0, n))}
+                  className="h-9 bg-slate-900 border-slate-700 text-white text-sm"
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-slate-300">Tổng tiền nhập</p>
+                <p className="text-lg font-bold text-white">
+                  {formatMoneyViWithUnit(totalImport)}
+                </p>
+              </div>
+              <p
+                className={
+                  supplierDebt > 0
+                    ? "text-xs font-semibold text-red-400"
+                    : "text-xs font-semibold text-emerald-400"
+                }
+              >
+                {supplierDebt > 0
+                  ? `Công nợ NCC: ${formatMoneyViWithUnit(supplierDebt)}`
+                  : "Không còn công nợ nhà cung cấp"}
+              </p>
+              <Button
+                size="lg"
+                className="h-12 w-full text-base font-bold"
+                onClick={createPurchaseOrder}
+                disabled={!supplierId || purchaseItems.length === 0}
+              >
+                TẠO PHIẾU NHẬP
+              </Button>
+            </div>
           </TabsContent>
 
           <TabsContent value="ledger">
@@ -973,7 +1260,8 @@ export default function InventoryPage() {
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="max-h-[min(70vh,36rem)] overflow-y-auto overflow-x-auto rounded-md border">
+                {/* Desktop Table */}
+                <div className="hidden md:block max-h-[min(70vh,36rem)] overflow-y-auto overflow-x-auto rounded-md border">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -1026,6 +1314,62 @@ export default function InventoryPage() {
                       ))}
                     </TableBody>
                   </Table>
+                </div>
+
+                {/* Mobile Card List */}
+                <div className="md:hidden h-[calc(100vh-280px)] overflow-y-auto space-y-2">
+                  {filteredDocumentHistory.length === 0 && (
+                    <div className="flex h-28 items-center justify-center text-sm text-slate-500">
+                      Không có chứng từ nào.
+                    </div>
+                  )}
+                  {filteredDocumentHistory.map((doc) => (
+                    <Card
+                      key={doc.id}
+                      className="overflow-hidden cursor-pointer"
+                      onClick={() => {
+                        if (doc.type === "import") {
+                          openReceiptDetail(doc.documentId);
+                        } else {
+                          openInvoiceDetail(doc.documentId);
+                        }
+                      }}
+                    >
+                      <CardContent className="p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="font-semibold">#{doc.documentId}</p>
+                              {doc.type === "import" && (
+                                <Badge className="bg-emerald-100 text-emerald-700 text-[10px] px-1.5 py-0">
+                                  Nhập hàng
+                                </Badge>
+                              )}
+                              {doc.type === "sale" && (
+                                <Badge className="bg-blue-100 text-blue-700 text-[10px] px-1.5 py-0">
+                                  Hóa đơn bán
+                                </Badge>
+                              )}
+                              {doc.type === "cancelled" && (
+                                <Badge className="bg-red-100 text-red-700 text-[10px] px-1.5 py-0">
+                                  Đơn hủy
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-sm text-slate-600 truncate">
+                              {doc.partnerName}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {new Date(doc.date).toLocaleString("vi-VN")}
+                            </p>
+                          </div>
+                          <p className="font-semibold text-sm shrink-0">
+                            {formatMoneyViWithUnit(doc.totalValue)}
+                          </p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
                 </div>
               </CardContent>
             </Card>

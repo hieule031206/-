@@ -188,7 +188,6 @@ export default function PosPage() {
           table: "san_pham",
         },
         (payload) => {
-          console.log("Realtime event received for products:", payload);
           switch (payload.eventType) {
             case "INSERT":
             case "UPDATE":
@@ -206,7 +205,6 @@ export default function PosPage() {
         },
       )
       .subscribe((status) => {
-        console.log("Realtime subscription status for products:", status);
         if (status === "SUBSCRIBED") {
           setConnectionStatus("CONNECTED");
         } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
@@ -215,7 +213,6 @@ export default function PosPage() {
       });
 
     return () => {
-      console.log("Cleaning up Realtime subscription for products");
       supabase.removeChannel(channel);
     };
   }, []);
@@ -851,6 +848,24 @@ export default function PosPage() {
 
               {/* Cart Footer */}
               <div className="border-t bg-white p-4 space-y-3">
+                <div className="space-y-2">
+                  <Input
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Tên khách hàng"
+                    className="h-10"
+                  />
+                  <div className="relative">
+                    <Phone className="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+                    <Input
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="SĐT khách hàng"
+                      className="h-10 pl-9"
+                      inputMode="tel"
+                    />
+                  </div>
+                </div>
                 <div className="flex justify-between text-sm">
                   <span>Tổng tiền hàng</span>
                   <span className="font-semibold">
