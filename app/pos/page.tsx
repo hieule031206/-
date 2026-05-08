@@ -582,33 +582,18 @@ export default function PosPage() {
                 />
               </div>
             </div>
-            <Select
-              value={selectedChannelId ? String(selectedChannelId) : ""}
-              onValueChange={(v) => {
-                if (!channelLocked && v) setSelectedChannelId(Number(v));
-              }}
-              items={channelSelectItems}
-            >
-              <SelectTrigger
-                className="h-10 w-full min-w-0"
-                disabled={channelLocked}
-              >
-                <SelectValue
-                  placeholder={selectedChannel?.ten_kenh ?? "Chọn kênh bán"}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {channels.map((c) => (
-                  <SelectItem key={c.id} value={String(c.id)}>
-                    {c.ten_kenh} (Phí {c.phan_tram_phi}%)
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {channelLocked && (
-              <p className="text-xs text-amber-700">
-                Kênh bán đã khóa vì giỏ hàng đã có sản phẩm (mỗi đơn chỉ dùng 1
-                kênh).
+            {selectedChannel && (
+              <p className="text-xs text-slate-500">
+                Kênh:{" "}
+                <span className="font-semibold text-slate-700">
+                  {selectedChannel.ten_kenh}
+                </span>
+                {selectedChannel.phan_tram_phi > 0 && (
+                  <span className="text-amber-600">
+                    {" "}
+                    (Phí {selectedChannel.phan_tram_phi}%)
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -816,7 +801,10 @@ export default function PosPage() {
               </div>
 
               {/* Cart Items */}
-              <div className="flex-1 overflow-y-auto p-4 -webkit-overflow-scrolling: touch">
+              <div
+                className="flex-1 overflow-y-auto p-3 space-y-2"
+                style={{ WebkitOverflowScrolling: "touch" }}
+              >
                 {cart.length === 0 && (
                   <div className="flex h-28 flex-col items-center justify-center gap-2 text-sm text-slate-500">
                     <Package2 className="h-5 w-5" />
@@ -824,49 +812,101 @@ export default function PosPage() {
                   </div>
                 )}
                 {cart.map((item) => (
-                  <Card key={item.productId} className="mb-3">
-                    <CardContent className="p-3">
-                      <div className="flex items-start gap-3">
-                        <div className="flex-1 min-w-0">
-                          <p className="font-semibold truncate">{item.name}</p>
-                          <p className="text-sm text-slate-600">
-                            {formatMoneyViWithUnit(item.customPrice)}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
+                  <Card key={item.productId}>
+                    <CardContent className="p-2.5 space-y-2">
+                      {/* Row 1: Product name + Delete */}
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="flex-1 min-w-0 truncate text-sm font-semibold text-slate-800">
+                          {item.name}
+                        </p>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 shrink-0 text-red-500 hover:bg-red-50 hover:text-red-700"
+                          onClick={() => removeFromCart(item.productId)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      {/* Row 2: Unit Select + Price Input */}
+                      <div className="flex items-center gap-2">
+                        <Select
+                          value={item.unit}
+                          onValueChange={(v) =>
+                            v && updateUnit(item.productId, v as SaleUnit)
+                          }
+                          items={saleUnitSelectItems}
+                        >
+                          <SelectTrigger className="h-9 w-[90px] shrink-0 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="piece">
+                              {UNIT_BASE_VI}
+                            </SelectItem>
+                            <SelectItem value="box">{UNIT_BOX_VI}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <CurrencyInput
+                          value={item.customPrice}
+                          onValueChange={(n) =>
+                            updateCustomPrice(item.productId, n)
+                          }
+                          className="h-9 flex-1 min-w-0 text-sm"
+                          inputMode="decimal"
+                        />
+                      </div>
+                      {/* Row 3: Qty controls + Subtotal */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
                           <Button
                             size="icon"
                             variant="outline"
-                            className="h-8 w-8"
+                            className="h-8 w-8 shrink-0"
                             onClick={() =>
                               updateQuantity(item.productId, item.quantity - 1)
                             }
                           >
-                            <Minus className="h-4 w-4" />
+                            <Minus className="h-3.5 w-3.5" />
                           </Button>
-                          <span className="w-8 text-center font-semibold">
-                            {item.quantity}
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            value={item.quantity}
+                            onChange={(e) =>
+                              updateQuantity(
+                                item.productId,
+                                Number(e.target.value),
+                              )
+                            }
+                            className="h-8 w-14 text-center text-sm"
+                          />
+                          <span className="text-muted-foreground text-xs font-medium">
+                            {item.unit === "box" ? UNIT_BOX_VI : UNIT_BASE_VI}
                           </span>
                           <Button
                             size="icon"
                             variant="outline"
-                            className="h-8 w-8"
+                            className="h-8 w-8 shrink-0"
                             onClick={() =>
                               updateQuantity(item.productId, item.quantity + 1)
                             }
                           >
-                            <Plus className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-red-600"
-                            onClick={() => removeFromCart(item.productId)}
-                          >
-                            <Trash2 className="h-4 w-4" />
+                            <Plus className="h-3.5 w-3.5" />
                           </Button>
                         </div>
+                        <p className="text-xs font-semibold text-slate-700 shrink-0">
+                          {formatMoneyViWithUnit(
+                            item.customPrice * item.quantity,
+                          )}
+                        </p>
                       </div>
+                      {item.unit === "box" && (
+                        <p className="text-xs text-slate-400">
+                          ×{item.boxSize} {UNIT_BASE_VI}/{UNIT_BOX_VI} · Đơn
+                          giá: {formatMoneyViWithUnit(item.customPrice)}
+                        </p>
+                      )}
                     </CardContent>
                   </Card>
                 ))}
@@ -892,30 +932,18 @@ export default function PosPage() {
                     />
                   </div>
                 </div>
-                <Select
-                  value={selectedChannelId ? String(selectedChannelId) : ""}
-                  onValueChange={(v) => {
-                    if (!channelLocked && v) setSelectedChannelId(Number(v));
-                  }}
-                  items={channelSelectItems}
-                >
-                  <SelectTrigger
-                    className="h-10 w-full min-w-0"
-                    disabled={channelLocked}
-                  >
-                    <SelectValue placeholder="Chọn kênh bán" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {channels.map((c) => (
-                      <SelectItem key={c.id} value={String(c.id)}>
-                        {c.ten_kenh} (Phí {c.phan_tram_phi}%)
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {channelLocked && (
-                  <p className="text-xs text-amber-700">
-                    Kênh bán đã khóa vì giỏ hàng đã có sản phẩm.
+                {selectedChannel && (
+                  <p className="text-xs text-slate-500">
+                    Kênh:{" "}
+                    <span className="font-semibold text-slate-700">
+                      {selectedChannel.ten_kenh}
+                    </span>
+                    {selectedChannel.phan_tram_phi > 0 && (
+                      <span className="text-amber-600">
+                        {" "}
+                        (Phí {selectedChannel.phan_tram_phi}%)
+                      </span>
+                    )}
                   </p>
                 )}
                 <div className="flex justify-between text-sm">
