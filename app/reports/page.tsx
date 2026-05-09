@@ -57,12 +57,6 @@ type SalesChannel = {
   phan_tram_phi: number;
 };
 
-const topProducts = [
-  { name: "Đinh 5 phân hộp", qty: 1420, revenue: 78100000 },
-  { name: "Kìm điện C-Mart 8 inch", qty: 530, revenue: 76850000 },
-  { name: "Máy khoan Bosch GSB 550", qty: 115, revenue: 148350000 },
-];
-
 export default function ReportsPage() {
   const [summary, setSummary] = useState<Summary>({
     revenue: 0,
@@ -147,12 +141,12 @@ export default function ReportsPage() {
   const taxDue = useMemo(() => {
     if (summary.taxableRevenue <= taxThreshold) return 0;
     return Math.max(summary.totalTax, 0);
-  }, [summary.revenue, taxThreshold, taxRate]);
+  }, [summary.taxableRevenue, taxThreshold, taxRate]);
 
   const progressValue = useMemo(() => {
     if (taxThreshold <= 0) return 100;
     return Math.min((summary.taxableRevenue / taxThreshold) * 100, 100);
-  }, [summary.revenue, taxThreshold]);
+  }, [summary.taxableRevenue, taxThreshold]);
 
   const saveTaxSettings = async () => {
     const res = await fetch("/api/settings/tax", {
@@ -621,59 +615,6 @@ export default function ReportsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Top hàng bán chạy</CardTitle>
-        </CardHeader>
-        <CardContent className="p-2 md:p-6">
-          {/* Desktop Table */}
-          <div className="hidden md:block overflow-x-auto rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Sản phẩm</TableHead>
-                  <TableHead>Số lượng bán</TableHead>
-                  <TableHead>Doanh thu</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {topProducts.map((item) => (
-                  <TableRow key={item.name}>
-                    <TableCell>{item.name}</TableCell>
-                    <TableCell>{item.qty}</TableCell>
-                    <TableCell>{formatMoneyViWithUnit(item.revenue)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-
-          {/* Mobile Card List */}
-          <div className="md:hidden space-y-2">
-            {topProducts.length === 0 && (
-              <div className="flex h-28 items-center justify-center text-sm text-slate-500">
-                Chưa có dữ liệu.
-              </div>
-            )}
-            {topProducts.map((item) => (
-              <Card key={item.name} className="overflow-hidden">
-                <CardContent className="p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold truncate">{item.name}</p>
-                      <p className="text-xs text-slate-500">SL: {item.qty}</p>
-                    </div>
-                    <p className="font-semibold text-sm shrink-0">
-                      {formatMoneyViWithUnit(item.revenue)}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
           <CardTitle>Chốt sổ tháng (Month-End Close)</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -728,14 +669,14 @@ export default function ReportsPage() {
                 <AlertDialogDescription>
                   Bạn có chắc chắn muốn chốt sổ tháng {closeMonth}/{closeYear}?
                   Hành động này sẽ:
-                  <ul className="list-disc list-inside mt-2 space-y-1">
-                    <li>
-                      Xuất dữ liệu (đơn hàng, phiếu nhập, chi phí, lịch sử kho)
-                    </li>
-                    <li>Xóa vĩnh viễn tất cả dữ liệu của tháng này</li>
-                    <li>Giữ lại sản phẩm, tồn kho và đối tác</li>
-                  </ul>
                 </AlertDialogDescription>
+                <ul className="list-disc list-inside mt-2 space-y-1 text-sm text-muted-foreground">
+                  <li>
+                    Xuất dữ liệu (đơn hàng, phiếu nhập, chi phí, lịch sử kho)
+                  </li>
+                  <li>Xóa vĩnh viễn tất cả dữ liệu của tháng này</li>
+                  <li>Giữ lại sản phẩm, tồn kho và đối tác</li>
+                </ul>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Hủy</AlertDialogCancel>

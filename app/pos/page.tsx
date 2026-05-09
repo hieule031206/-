@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Minus,
   Package2,
-  Phone,
   Plus,
   ShoppingCart,
   Trash2,
@@ -14,6 +13,7 @@ import {
 import { toast } from "sonner";
 
 import { CurrencyInput } from "@/components/currency-input";
+import { CustomerSearch } from "@/components/customer-search";
 import { SearchWithSuggestions } from "@/components/search-with-suggestions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ type CartItem = {
   baseUnit: string;
 };
 
-function ProductCard({
+const ProductCard = memo(function ProductCard({
   product,
   selectedChannelId,
   addToCart,
@@ -78,7 +78,7 @@ function ProductCard({
     <button
       onClick={handleDoubleTap}
       onTouchStart={handleDoubleTap}
-      className="text-left select-none touch-manipulation"
+      className="text-left select-none touch-manipulation w-full"
     >
       <Card className="transition hover:border-orange-300 hover:shadow-sm">
         <CardContent className="space-y-3 p-4">
@@ -107,7 +107,7 @@ function ProductCard({
       </Card>
     </button>
   );
-}
+});
 
 export default function PosPage() {
   const [channels, setChannels] = useState<DbChannel[]>([]);
@@ -132,6 +132,7 @@ export default function PosPage() {
     "CONNECTED" | "DISCONNECTED" | "ERROR"
   >("DISCONNECTED");
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchProducts = async () => {
     setSyncing(true);
@@ -292,44 +293,47 @@ export default function PosPage() {
       ? Math.max(1, Math.floor(item.stock / item.boxSize))
       : item.stock;
 
-  const addToCart = (product: DbProduct) => {
-    setCart((prev) => {
-      const found = prev.find((item) => item.productId === product.id);
-      if (found) {
-        return prev.map((item) =>
-          item.productId === product.id
-            ? {
-                ...item,
-                quantity: Math.min(item.quantity + 1, maxQuantity(item)),
-              }
-            : item,
-        );
-      }
+  const addToCart = useCallback(
+    (product: DbProduct) => {
+      setCart((prev) => {
+        const found = prev.find((item) => item.productId === product.id);
+        if (found) {
+          return prev.map((item) =>
+            item.productId === product.id
+              ? {
+                  ...item,
+                  quantity: Math.min(item.quantity + 1, maxQuantity(item)),
+                }
+              : item,
+          );
+        }
 
-      const boxSize = product.conversion
-        ? Number(product.conversion.ty_le_quy_doi)
-        : 1;
-      const priceForChannel =
-        selectedChannelId === null
-          ? 0
-          : (product.prices.find((p) => p.id_kenh === selectedChannelId)
-              ?.gia_ban ?? 0);
+        const boxSize = product.conversion
+          ? Number(product.conversion.ty_le_quy_doi)
+          : 1;
+        const priceForChannel =
+          selectedChannelId === null
+            ? 0
+            : (product.prices.find((p) => p.id_kenh === selectedChannelId)
+                ?.gia_ban ?? 0);
 
-      return [
-        ...prev,
-        {
-          productId: product.id,
-          name: product.name,
-          quantity: 1,
-          customPrice: Number(priceForChannel) || 0,
-          stock: Number(product.stock) || 0,
-          boxSize: Number(boxSize) || 1,
-          unit: "piece",
-          baseUnit: UNIT_BASE_VI,
-        },
-      ];
-    });
-  };
+        return [
+          ...prev,
+          {
+            productId: product.id,
+            name: product.name,
+            quantity: 1,
+            customPrice: Number(priceForChannel) || 0,
+            stock: Number(product.stock) || 0,
+            boxSize: Number(boxSize) || 1,
+            unit: "piece",
+            baseUnit: UNIT_BASE_VI,
+          },
+        ];
+      });
+    },
+    [selectedChannelId, products],
+  );
 
   const updateQuantity = (productId: number, nextQty: number) => {
     setCart((prev) =>
@@ -392,7 +396,8 @@ export default function PosPage() {
     0,
   );
 
-  const handleSaveInvoice = () => {
+  const handleSaveInvoice = async () => {
+    if (isSubmitting) return;
     if (!selectedChannelId) {
       toast.error("Vui lòng chọn kênh bán.");
       return;
@@ -406,7 +411,8 @@ export default function PosPage() {
       return;
     }
 
-    void (async () => {
+    setIsSubmitting(true);
+    try {
       const res = await fetch("/api/invoices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -450,7 +456,12 @@ export default function PosPage() {
       setDiscount(0);
       setPackagingFee(0);
       setAmountPaid(0);
-    })();
+      setCartDrawerOpen(false);
+    } catch {
+      toast.error("Lỗi kết nối. Vui lòng thử lại.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -566,21 +577,12 @@ export default function PosPage() {
           <div className="space-y-3">
             <CardTitle className="text-lg">Giỏ hàng / Thanh toán</CardTitle>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              <Input
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Tên khách hàng"
-                className="h-10"
+              <CustomerSearch
+                name={customerName}
+                phone={customerPhone}
+                onNameChange={setCustomerName}
+                onPhoneChange={setCustomerPhone}
               />
-              <div className="relative">
-                <Phone className="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-                <Input
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="SĐT khách hàng"
-                  className="h-10 pl-9"
-                />
-              </div>
             </div>
             {selectedChannel && (
               <p className="text-xs text-slate-500">
@@ -754,8 +756,16 @@ export default function PosPage() {
                 size="lg"
                 className="h-14 w-full text-base font-bold"
                 onClick={handleSaveInvoice}
+                disabled={isSubmitting}
               >
-                LƯU & IN HÓA ĐƠN
+                {isSubmitting ? (
+                  <span className="flex items-center gap-2">
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    Đang lưu...
+                  </span>
+                ) : (
+                  "LƯU & IN HÓA ĐƠN"
+                )}
               </Button>
             </CardContent>
           </Card>
@@ -915,22 +925,12 @@ export default function PosPage() {
               {/* Cart Footer */}
               <div className="border-t bg-white p-4 space-y-3">
                 <div className="space-y-2">
-                  <Input
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Tên khách hàng"
-                    className="h-10"
+                  <CustomerSearch
+                    name={customerName}
+                    phone={customerPhone}
+                    onNameChange={setCustomerName}
+                    onPhoneChange={setCustomerPhone}
                   />
-                  <div className="relative">
-                    <Phone className="text-muted-foreground absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-                    <Input
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="SĐT khách hàng"
-                      className="h-10 pl-9"
-                      inputMode="tel"
-                    />
-                  </div>
                 </div>
                 {selectedChannel && (
                   <p className="text-xs text-slate-500">
@@ -979,8 +979,16 @@ export default function PosPage() {
                   size="lg"
                   className="w-full h-14 text-base font-bold"
                   onClick={handleSaveInvoice}
+                  disabled={isSubmitting}
                 >
-                  LƯU & IN HÓA ĐƠN
+                  {isSubmitting ? (
+                    <span className="flex items-center gap-2">
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Đang lưu...
+                    </span>
+                  ) : (
+                    "LƯU & IN HÓA ĐƠN"
+                  )}
                 </Button>
               </div>
             </div>

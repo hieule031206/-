@@ -196,10 +196,8 @@ export default function OrdersPage() {
           table: "hoa_don_ban",
         },
         (payload) => {
-          // Realtime event received
           switch (payload.eventType) {
             case "INSERT":
-              // Add new order to the list
               const newRecord = payload.new as any;
               setOrders((prev) => [
                 {
@@ -223,7 +221,6 @@ export default function OrdersPage() {
               ]);
               break;
             case "UPDATE":
-              // Update existing order
               const updatedRecord = payload.new as any;
               setOrders((prev) =>
                 prev.map((order) =>
@@ -246,7 +243,6 @@ export default function OrdersPage() {
               );
               break;
             case "DELETE":
-              // Remove order from the list
               const deletedId = payload.old.id;
               setOrders((prev) =>
                 prev.filter((order) => order.id !== String(deletedId)),
@@ -256,7 +252,6 @@ export default function OrdersPage() {
         },
       )
       .subscribe((status) => {
-        // Realtime subscription status
         if (status === "SUBSCRIBED") {
           setConnectionStatus("CONNECTED");
         } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
@@ -265,7 +260,6 @@ export default function OrdersPage() {
       });
 
     return () => {
-      // Cleaning up Realtime subscription
       supabase.removeChannel(channel);
     };
   }, []);
@@ -350,16 +344,6 @@ export default function OrdersPage() {
       cancelled = true;
     };
   }, [dailyFinanceDate, dailyFinanceChannelId]);
-
-  // Sync daily finance channel with global channel filter
-  useEffect(() => {
-    if (dateMode === "day" && dayFilter) {
-      setDailyFinanceDate(dayFilter);
-    }
-    if (channelFilter && !dailyFinanceChannelId) {
-      setDailyFinanceChannelId(channelFilter);
-    }
-  }, [dateMode, dayFilter, channelFilter, dailyFinanceChannelId]);
 
   const saveDailyExpense = async () => {
     // Use global filter values if daily finance values are not set

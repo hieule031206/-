@@ -738,11 +738,13 @@ export default function PartnersPage() {
               <Label htmlFor="customerPhone">Số điện thoại</Label>
               <Input
                 id="customerPhone"
+                type="tel"
+                inputMode="numeric"
                 value={customerForm.phone}
                 onChange={(e) =>
                   setCustomerForm((prev) => ({
                     ...prev,
-                    phone: e.target.value,
+                    phone: e.target.value.replace(/\D/g, ""),
                   }))
                 }
               />
@@ -793,11 +795,13 @@ export default function PartnersPage() {
               <Label htmlFor="supplierPhone">Số điện thoại</Label>
               <Input
                 id="supplierPhone"
+                type="tel"
+                inputMode="numeric"
                 value={supplierForm.phone}
                 onChange={(e) =>
                   setSupplierForm((prev) => ({
                     ...prev,
-                    phone: e.target.value,
+                    phone: e.target.value.replace(/\D/g, ""),
                   }))
                 }
               />
