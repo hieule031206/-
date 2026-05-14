@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { AlertTriangle, DatabaseZap, Download, Calendar } from "lucide-react";
 import { toast } from "sonner";
 import { formatMoneyViWithUnit } from "@/lib/currency";
@@ -22,7 +22,6 @@ import { CurrencyInput } from "@/components/currency-input";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { TimeFilter } from "@/components/time-filter";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Table,
@@ -95,28 +94,36 @@ export default function ReportsPage() {
   const [closeYear, setCloseYear] = useState(String(new Date().getFullYear()));
   const [closing, setClosing] = useState(false);
 
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const qs = new URLSearchParams({
-        mode: dateMode,
-        day: dayFilter,
-        month: monthFilter,
-        year: yearFilter,
-        ...(channelFilter && { channelId: String(channelFilter) }),
-      });
-      const res = await fetch(`/api/reports/summary?${qs.toString()}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as Summary;
-      if (cancelled) return;
-      setSummary(data);
-      setTaxThreshold(data.taxThreshold);
-      setTaxRate(data.taxRate);
-    })();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      let cancelled = false;
+      (async () => {
+        const qs = new URLSearchParams({
+          mode: dateMode,
+          day: dayFilter,
+          month: monthFilter,
+          year: yearFilter,
+          ...(channelFilter && { channelId: String(channelFilter) }),
+        });
+        const res = await fetch(`/api/reports/summary?${qs.toString()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as Summary;
+        if (cancelled) return;
+        setSummary(data);
+        setTaxThreshold(data.taxThreshold);
+        setTaxRate(data.taxRate);
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, 300);
     return () => {
-      cancelled = true;
+      if (debounceRef.current) clearTimeout(debounceRef.current);
     };
   }, [dateMode, dayFilter, monthFilter, yearFilter, channelFilter]);
 
@@ -124,14 +131,13 @@ export default function ReportsPage() {
     let cancelled = false;
     (async () => {
       const res = await fetch("/api/channels", { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok || cancelled) return;
       const data = (await res.json()) as {
         id: number;
         ten_kenh: string;
         phan_tram_phi: number;
       }[];
-      if (cancelled) return;
-      setChannels(data);
+      if (!cancelled) setChannels(data);
     })();
     return () => {
       cancelled = true;
@@ -217,23 +223,16 @@ export default function ReportsPage() {
         toast.error(data?.message || "Chốt sổ thất bại.");
         return;
       }
-      const data = await res.json();
-      toast.success(
-        `Chốt sổ thành công. Đã xuất ${data.exportedRecords.hoa_don_ban} đơn hàng.`,
-      );
-
-      // Download the export data as JSON
-      const blob = new Blob([JSON.stringify(data.exportData, null, 2)], {
-        type: "application/json",
-      });
+      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `chot-so-${closeYear}-${String(closeMonth).padStart(2, "0")}.json`;
+      a.download = `chot-so-${closeYear}-${String(closeMonth).padStart(2, "0")}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      toast.success("Chốt sổ thành công. File Excel đã được tải xuống.");
     } catch (error) {
       console.error("Month-end close error:", error);
       toast.error("Lỗi khi thực hiện chốt sổ.");
@@ -588,43 +587,17 @@ export default function ReportsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-red-700">
             <DatabaseZap className="h-5 w-5" />
-            Chốt sổ & Dọn dẹp dữ liệu (Tiết kiệm dung lượng Cloud)
+            Chốt sổ tháng (Month-End Close)
           </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <AlertDialog>
-            <AlertDialogTrigger className="inline-flex h-10 items-center justify-center rounded-md bg-destructive px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-destructive/90">
-              Chốt sổ cuối năm
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Xác nhận chốt sổ cuối năm</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Thao tác này sẽ xuất file Excel, lưu số dư đầu kỳ và xóa lịch
-                  sử giao dịch cũ.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Hủy</AlertDialogCancel>
-                <AlertDialogAction>Đồng ý chốt sổ</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Chốt sổ tháng (Month-End Close)</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <Alert className="border-amber-200 bg-amber-50 text-amber-800">
             <DatabaseZap className="h-4 w-4" />
             <AlertTitle>Cảnh báo quan trọng</AlertTitle>
             <AlertDescription>
-              Chốt sổ sẽ xuất và XÓA VĨNHỄU tất cả dữ liệu của tháng được chọn.
-              Hành động này không thể hoàn tác. Sản phẩm, tồn kho và đối tác sẽ
-              được giữ lại.
+              Chốt sổ sẽ xuất và XÓA VĨNH VIỄN tất cả dữ liệu của tháng được
+              chọn. Hành động này không thể hoàn tác. Sản phẩm, tồn kho và đối
+              tác sẽ được giữ lại.
             </AlertDescription>
           </Alert>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -657,10 +630,10 @@ export default function ReportsPage() {
           </div>
           <AlertDialog>
             <AlertDialogTrigger
-              className="inline-flex shrink-0 items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground shadow hover:bg-destructive/90 h-9 px-4 py-2 w-full"
               disabled={closing}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-destructive px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50"
             >
-              <DatabaseZap className="h-4 w-4 mr-2" />
+              <DatabaseZap className="h-4 w-4" />
               {closing ? "Đang chốt sổ..." : "Chốt sổ tháng này"}
             </AlertDialogTrigger>
             <AlertDialogContent>

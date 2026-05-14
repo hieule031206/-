@@ -145,6 +145,7 @@ export default function InventoryPage() {
   const [receiptDetailLoading, setReceiptDetailLoading] = useState(false);
   const [receiptPayAmount, setReceiptPayAmount] = useState(0);
   const [payingReceiptDebt, setPayingReceiptDebt] = useState(false);
+  const [creatingPO, setCreatingPO] = useState(false);
 
   const [documentHistory, setDocumentHistory] = useState<DocumentHistoryItem[]>(
     [],
@@ -243,13 +244,9 @@ export default function InventoryPage() {
     };
 
     void loadInventoryData();
-    const timer = setInterval(() => {
-      void loadInventoryData();
-    }, 5000);
 
     return () => {
       cancelled = true;
-      clearInterval(timer);
     };
   }, []);
 
@@ -365,6 +362,8 @@ export default function InventoryPage() {
       toast.error("Phiếu nhập đang trống. Vui lòng thêm sản phẩm.");
       return;
     }
+    if (creatingPO) return;
+    setCreatingPO(true);
     void (async () => {
       const res = await fetch("/api/purchase-orders", {
         method: "POST",
@@ -383,6 +382,7 @@ export default function InventoryPage() {
         const data = (await res.json().catch(() => null)) as {
           message?: string;
         } | null;
+        setCreatingPO(false);
         toast.error(data?.message || "Tạo phiếu nhập thất bại.");
         return;
       }
@@ -398,6 +398,7 @@ export default function InventoryPage() {
       setSelectedProductId("");
       setProductSearch("");
       setAmountPaid(0);
+      setCreatingPO(false);
       const [prodRes, ledgerRes, receiptRes] = await Promise.all([
         fetch("/api/pos/products", { cache: "no-store" }),
         fetch("/api/inventory/ledger", { cache: "no-store" }),
@@ -1185,9 +1186,11 @@ export default function InventoryPage() {
                     size="lg"
                     className="h-12 w-full text-base font-bold"
                     onClick={createPurchaseOrder}
-                    disabled={!supplierId || purchaseItems.length === 0}
+                    disabled={
+                      !supplierId || purchaseItems.length === 0 || creatingPO
+                    }
                   >
-                    TẠO PHIẾU NHẬP
+                    {creatingPO ? "Đang tạo phiếu..." : "TẠO PHIẾU NHẬP"}
                   </Button>
                 </div>
 
@@ -1229,9 +1232,11 @@ export default function InventoryPage() {
                 size="lg"
                 className="h-12 w-full text-base font-bold"
                 onClick={createPurchaseOrder}
-                disabled={!supplierId || purchaseItems.length === 0}
+                disabled={
+                  !supplierId || purchaseItems.length === 0 || creatingPO
+                }
               >
-                TẠO PHIẾU NHẬP
+                {creatingPO ? "Đang tạo phiếu..." : "TẠO PHIẾU NHẬP"}
               </Button>
             </div>
           </TabsContent>

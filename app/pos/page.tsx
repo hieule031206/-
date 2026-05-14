@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ImageIcon,
   Minus,
   Package2,
   Plus,
@@ -82,7 +83,18 @@ const ProductCard = memo(function ProductCard({
     >
       <Card className="transition hover:border-orange-300 hover:shadow-sm">
         <CardContent className="space-y-3 p-4">
-          <div className="h-24 rounded-md border border-dashed bg-slate-50" />
+          <div className="aspect-square w-full rounded-md border bg-slate-50 overflow-hidden flex items-center justify-center">
+            {product.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={product.imageUrl}
+                alt={product.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <ImageIcon className="h-8 w-8 text-slate-300" />
+            )}
+          </div>
           <p className="line-clamp-2 min-h-10 font-semibold">{product.name}</p>
           <p className="text-lg font-bold text-emerald-600">
             {formatMoneyViWithUnit(

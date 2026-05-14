@@ -85,6 +85,14 @@ type DbInvoice = {
   kenh: { ten_kenh: string } | null;
 };
 
+function toLocalDate(ts: string): string {
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 type InvoiceDetailItem = {
   productId: number;
   productName: string;
@@ -127,29 +135,38 @@ export default function OrdersPage() {
   );
   const [channelFilter, setChannelFilter] = useState<number | null>(null);
   const [dailyFinanceDate, setDailyFinanceDate] = useState(
-    new Date().toISOString().split("T")[0],
+    toLocalDate(new Date().toISOString()),
   );
   const [dailyFinanceChannelId, setDailyFinanceChannelId] = useState<
     number | null
   >(null);
   const [dailyAdSpend, setDailyAdSpend] = useState(0);
   const [dailyShippingTotal, setDailyShippingTotal] = useState(0);
-  const [dailyBoxFeePerOrder, setDailyBoxFeePerOrder] = useState(0);
   const [dailyNote, setDailyNote] = useState("");
+  const [boxFeeDate, setBoxFeeDate] = useState(
+    toLocalDate(new Date().toISOString()),
+  );
+  const [boxFeePerBox, setBoxFeePerBox] = useState(0);
+  const [savingBoxFee, setSavingBoxFee] = useState(false);
+  const [boxFeeRecords, setBoxFeeRecords] = useState<
+    { ngay: string; phi_mot_hop: number }[]
+  >([]);
   const [dailyExpenses, setDailyExpenses] = useState<DailyExpense[]>([]);
   const [channels, setChannels] = useState<
     { id: number; ten_kenh: string; phan_tram_phi: number }[]
   >([]);
   const [syncing, setSyncing] = useState(false);
+  const [savingExpense, setSavingExpense] = useState(false);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<
     "CONNECTED" | "DISCONNECTED" | "ERROR"
   >("DISCONNECTED");
 
   // Function to fetch orders (used for initial load and manual sync)
-  const fetchOrders = async () => {
+  const fetchOrders = async (showToast = true) => {
     setSyncing(true);
     try {
-      const res = await fetch("/api/invoices", { cache: "no-store" });
+      const res = await fetch("/api/invoices?all=1", { cache: "no-store" });
       if (!res.ok) return;
       const rows = (await res.json()) as DbInvoice[];
       setOrders(
@@ -170,7 +187,7 @@ export default function OrdersPage() {
                 : "Đã thanh toán",
         })),
       );
-      toast.success("Đã đồng bộ danh sách đơn hàng");
+      if (showToast) toast.success("Đã đồng bộ danh sách đơn hàng");
     } catch (error) {
       console.error("Failed to fetch orders:", error);
       toast.error("Không thể tải danh sách đơn hàng");
@@ -180,7 +197,7 @@ export default function OrdersPage() {
   };
 
   useEffect(() => {
-    fetchOrders();
+    void fetchOrders(false);
   }, []);
 
   // Supabase Realtime subscription for hoa_don_ban table
@@ -264,33 +281,37 @@ export default function OrdersPage() {
     };
   }, []);
 
+  // Fetch channels, daily-expenses, box-fee in parallel on mount
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const res = await fetch("/api/channels", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        id: number;
-        ten_kenh: string;
-        phan_tram_phi: number;
-      }[];
+      const [chRes, expRes, boxRes] = await Promise.all([
+        fetch("/api/channels", { cache: "no-store" }),
+        fetch("/api/daily-expenses/all", { cache: "no-store" }),
+        fetch("/api/box-fee", { cache: "no-store" }),
+      ]);
       if (cancelled) return;
-      setChannels(data);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Fetch all daily expenses for metric calculations
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const res = await fetch("/api/daily-expenses/all", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as DailyExpense[];
+      if (chRes.ok) {
+        const data = (await chRes.json()) as {
+          id: number;
+          ten_kenh: string;
+          phan_tram_phi: number;
+        }[];
+        if (!cancelled) setChannels(data);
+      }
+      if (expRes.ok) {
+        const data = (await expRes.json()) as DailyExpense[];
+        if (!cancelled) setDailyExpenses(data);
+      }
+      if (boxRes.ok) {
+        const data = (await boxRes.json()) as {
+          ngay: string;
+          phi_mot_hop: number;
+        }[];
         if (!cancelled) {
-          setDailyExpenses(data);
+          setBoxFeeRecords(data);
+          const today = data.find((r) => r.ngay === boxFeeDate);
+          if (today) setBoxFeePerBox(Number(today.phi_mot_hop) || 0);
         }
       }
     })();
@@ -298,6 +319,11 @@ export default function OrdersPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const rec = boxFeeRecords.find((r) => r.ngay === boxFeeDate);
+    setBoxFeePerBox(rec ? Number(rec.phi_mot_hop) || 0 : 0);
+  }, [boxFeeDate, boxFeeRecords]);
 
   useEffect(() => {
     if (dateMode === "day" && dayFilter) {
@@ -330,12 +356,10 @@ export default function OrdersPage() {
         if (!cancelled && data.length > 0) {
           setDailyAdSpend(Number(data[0].so_tien) || 0);
           setDailyShippingTotal(Number(data[0].phi_van_chuyen_tong) || 0);
-          setDailyBoxFeePerOrder(Number(data[0].phi_hop_don_vi) || 0);
           setDailyNote(data[0].ghi_chu_ngay || "");
         } else if (!cancelled) {
           setDailyAdSpend(0);
           setDailyShippingTotal(0);
-          setDailyBoxFeePerOrder(0);
           setDailyNote("");
         }
       }
@@ -346,13 +370,16 @@ export default function OrdersPage() {
   }, [dailyFinanceDate, dailyFinanceChannelId]);
 
   const saveDailyExpense = async () => {
+    if (savingExpense) return;
+    setSavingExpense(true);
     // Use global filter values if daily finance values are not set
     const channelId = dailyFinanceChannelId || channelFilter;
     const date =
       dailyFinanceDate ||
-      (dateMode === "day" ? dayFilter : new Date().toISOString().split("T")[0]);
+      (dateMode === "day" ? dayFilter : toLocalDate(new Date().toISOString()));
 
     if (!channelId || !date) {
+      setSavingExpense(false);
       toast.error("Vui lòng chọn kênh và ngày trong bộ lọc.");
       return;
     }
@@ -365,7 +392,7 @@ export default function OrdersPage() {
         date,
         adSpend: dailyAdSpend,
         shippingTotal: dailyShippingTotal,
-        boxFeePerOrder: dailyBoxFeePerOrder,
+        boxFeePerOrder: 0,
         note: dailyNote,
       }),
     });
@@ -373,10 +400,45 @@ export default function OrdersPage() {
       const data = (await res.json().catch(() => null)) as {
         message?: string;
       } | null;
+      setSavingExpense(false);
       toast.error(data?.message || "Lưu chi phí ngày thất bại.");
       return;
     }
+    setSavingExpense(false);
     toast.success("Đã lưu chi phí ngày.");
+
+    // Reload daily expenses và orders ngay lập tức để metrics cập nhật
+    void (async () => {
+      const [expRes, ordRes] = await Promise.all([
+        fetch("/api/daily-expenses/all", { cache: "no-store" }),
+        fetch("/api/invoices?all=1", { cache: "no-store" }),
+      ]);
+      if (expRes.ok) {
+        const data = (await expRes.json()) as DailyExpense[];
+        setDailyExpenses(data);
+      }
+      if (ordRes.ok) {
+        const rows = (await ordRes.json()) as DbInvoice[];
+        setOrders(
+          rows.map((r) => ({
+            id: String(r.id),
+            customer: r.khach_hang?.ten_khach_hang || "-",
+            channel: r.kenh?.ten_kenh || String(r.id_kenh),
+            total: Number(r.tong_thanh_toan ?? 0),
+            profit: Number(r.loi_nhuan_rong ?? 0),
+            packagingFee: Number(r.phi_hop ?? 0),
+            phi_san_thuc_te: r.phi_san_thuc_te,
+            createdAt: r.ngay_tao,
+            status:
+              r.trang_thai === "da_huy"
+                ? "Đã hủy"
+                : r.trang_thai === "cong_no"
+                  ? "Còn nợ"
+                  : "Đã thanh toán",
+          })),
+        );
+      }
+    })();
   };
 
   const filteredOrders = useMemo(() => {
@@ -466,79 +528,18 @@ export default function OrdersPage() {
       0,
     );
 
-    // Calculate total box fees: phi_hop_don_vi is a PER-ORDER rate, multiply by order count
-    // Global Aggregation: Loop through all daily expense entries and multiply each phi_hop_don_vi
-    // by the order count of its respective channel and date, then sum them up
+    // Calculate total box fees from phi_hop_ngay records (not per-channel)
     const totalBoxFees = (() => {
       let total = 0;
-
-      // For each filtered expense entry (based on date filter)
-      filteredExpenses.forEach((e) => {
-        const boxFeePerOrder = Number(e.phi_hop_don_vi ?? 0);
-
-        // Count orders for this specific channel and date
-        const orderCount = active.filter((o) => {
-          const orderDate = new Date(o.createdAt).toISOString().split("T")[0];
-          const orderChannel = channels.find(
-            (ch) => ch.ten_kenh === o.channel,
-          )?.id;
-
-          // Date matching
-          let dateMatch = false;
-          if (dateMode === "all") {
-            dateMatch = orderDate === e.ngay_chi_phi;
-          } else if (dateMode === "day" && dayFilter) {
-            dateMatch = orderDate === dayFilter && orderDate === e.ngay_chi_phi;
-          } else if (dateMode === "month" && monthFilter) {
-            dateMatch =
-              orderDate.substring(0, 7) === monthFilter &&
-              orderDate.substring(0, 7) === e.ngay_chi_phi.substring(0, 7);
-          } else if (dateMode === "year" && yearFilter) {
-            dateMatch =
-              orderDate.substring(0, 4) === yearFilter &&
-              orderDate.substring(0, 4) === e.ngay_chi_phi.substring(0, 4);
-          }
-
-          // Channel matching: if channelFilter is null, include all channels
-          const channelMatch =
-            !channelFilter || Number(orderChannel) === Number(e.id_kenh);
-
-          return dateMatch && channelMatch;
-        }).length;
-
-        total += boxFeePerOrder * orderCount;
+      boxFeeRecords.forEach((rec) => {
+        const fee = Number(rec.phi_mot_hop ?? 0);
+        if (fee === 0) return;
+        // Filter orders by date (no channel filter for box fee)
+        const orderCount = active.filter(
+          (o) => toLocalDate(o.createdAt) === rec.ngay,
+        ).length;
+        total += fee * orderCount;
       });
-
-      // Fallback: If no saved daily expenses found for the filter, use current input value
-      if (filteredExpenses.length === 0 && dailyBoxFeePerOrder > 0) {
-        const orderCount = active.filter((o) => {
-          const orderDate = new Date(o.createdAt).toISOString().split("T")[0];
-
-          // Date matching
-          let dateMatch = false;
-          if (dateMode === "all") {
-            dateMatch = true;
-          } else if (dateMode === "day" && dayFilter) {
-            dateMatch = orderDate === dayFilter;
-          } else if (dateMode === "month" && monthFilter) {
-            dateMatch = orderDate.substring(0, 7) === monthFilter;
-          } else if (dateMode === "year" && yearFilter) {
-            dateMatch = orderDate.substring(0, 4) === yearFilter;
-          }
-
-          // Channel matching
-          const orderChannel = channels.find(
-            (ch) => ch.ten_kenh === o.channel,
-          )?.id;
-          const channelMatch =
-            !channelFilter || Number(orderChannel) === Number(channelFilter);
-
-          return dateMatch && channelMatch;
-        }).length;
-
-        total = dailyBoxFeePerOrder * orderCount;
-      }
-
       return total;
     })();
 
@@ -589,7 +590,9 @@ export default function OrdersPage() {
     yearFilter,
     channelFilter,
     dailyExpenses,
-    dailyBoxFeePerOrder,
+    orders,
+    boxFeePerBox,
+    boxFeeDate,
   ]);
 
   const orderSuggestions = useMemo(() => {
@@ -611,7 +614,8 @@ export default function OrdersPage() {
   }, [orders, searchTerm]);
 
   const confirmCancelOrder = () => {
-    if (!cancelTargetId) return;
+    if (!cancelTargetId || cancellingOrder) return;
+    setCancellingOrder(true);
     void (async () => {
       const res = await fetch(`/api/invoices/${cancelTargetId}/cancel`, {
         method: "POST",
@@ -624,6 +628,7 @@ export default function OrdersPage() {
         );
       }
       setCancelTargetId(null);
+      setCancellingOrder(false);
     })();
   };
 
@@ -722,7 +727,7 @@ export default function OrdersPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={fetchOrders}
+            onClick={() => void fetchOrders(true)}
             disabled={syncing}
             className="flex items-center gap-2"
           >
@@ -817,12 +822,18 @@ export default function OrdersPage() {
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {!dailyFinanceChannelId && (
+              <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                ⚠️ Chọn một kênh cụ thể để nhập và lưu chi phí ngày.
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <div className="space-y-1">
                 <Label>Phí quảng cáo (VND)</Label>
                 <CurrencyInput
                   value={dailyAdSpend}
                   onValueChange={setDailyAdSpend}
+                  disabled={!dailyFinanceChannelId}
                 />
               </div>
               <div className="space-y-1">
@@ -830,13 +841,7 @@ export default function OrdersPage() {
                 <CurrencyInput
                   value={dailyShippingTotal}
                   onValueChange={setDailyShippingTotal}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label>Phí hộp/đơn (VND)</Label>
-                <CurrencyInput
-                  value={dailyBoxFeePerOrder}
-                  onValueChange={setDailyBoxFeePerOrder}
+                  disabled={!dailyFinanceChannelId}
                 />
               </div>
             </div>
@@ -846,11 +851,101 @@ export default function OrdersPage() {
                 value={dailyNote}
                 onChange={(e) => setDailyNote(e.target.value)}
                 placeholder="Ghi chú cho ngày này..."
+                disabled={!dailyFinanceChannelId}
               />
             </div>
             <div className="flex gap-2">
-              <Button type="button" onClick={saveDailyExpense}>
-                Lưu chi phí ngày
+              <Button
+                type="button"
+                onClick={saveDailyExpense}
+                disabled={savingExpense || !dailyFinanceChannelId}
+              >
+                {savingExpense ? "Đang lưu..." : "Lưu chi phí ngày"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Phí Hộp</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3 items-end">
+              <div className="space-y-1">
+                <Label>Ngày</Label>
+                <Input
+                  type="date"
+                  value={boxFeeDate}
+                  onChange={(e) => setBoxFeeDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Phí 1 hộp (VND)</Label>
+                <CurrencyInput
+                  value={boxFeePerBox}
+                  onValueChange={setBoxFeePerBox}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Tổng phí hộp</Label>
+                {(() => {
+                  const orderCount = orders.filter((o) => {
+                    if (o.status === "Đã hủy") return false;
+                    return toLocalDate(o.createdAt) === boxFeeDate;
+                  }).length;
+                  const total = boxFeePerBox * orderCount;
+                  return (
+                    <div className="rounded-md border bg-orange-50 px-3 py-2 text-sm">
+                      <span className="text-slate-500">
+                        {orderCount} đơn ×{" "}
+                        {boxFeePerBox.toLocaleString("vi-VN")} đ ={" "}
+                      </span>
+                      <span className="font-bold text-orange-600">
+                        {total.toLocaleString("vi-VN")} đ
+                      </span>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                disabled={savingBoxFee}
+                onClick={async () => {
+                  if (!boxFeeDate) return;
+                  setSavingBoxFee(true);
+                  const res = await fetch("/api/box-fee", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      date: boxFeeDate,
+                      feePerBox: boxFeePerBox,
+                    }),
+                  });
+                  setSavingBoxFee(false);
+                  if (res.ok) {
+                    const r2 = await fetch("/api/box-fee", {
+                      cache: "no-store",
+                    });
+                    if (r2.ok) {
+                      const fresh = (await r2.json()) as {
+                        ngay: string;
+                        phi_mot_hop: number;
+                      }[];
+                      setBoxFeeRecords(fresh);
+                    }
+                    toast.success("Đã lưu phí hộp.");
+                  } else {
+                    const err = (await res.json().catch(() => null)) as {
+                      message?: string;
+                    } | null;
+                    toast.error(err?.message || "Lưu phí hộp thất bại.");
+                  }
+                }}
+              >
+                {savingBoxFee ? "Đang lưu..." : "Lưu phí hộp"}
               </Button>
             </div>
           </CardContent>
@@ -1023,9 +1118,10 @@ export default function OrdersPage() {
               <AlertDialogCancel>Đóng</AlertDialogCancel>
               <AlertDialogAction
                 onClick={confirmCancelOrder}
+                disabled={cancellingOrder}
                 className="bg-red-600 hover:bg-red-700"
               >
-                Xác nhận hủy đơn
+                {cancellingOrder ? "Đang hủy..." : "Xác nhận hủy đơn"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

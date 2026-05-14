@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { ImageIcon, MoreVertical, Pencil, Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ImageIcon,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { CurrencyInput } from "@/components/currency-input";
@@ -38,6 +45,8 @@ import {
 import { formatMoneyViWithUnit } from "@/lib/currency";
 import { UNIT_BASE_VI, UNIT_BOX_VI } from "@/lib/units";
 
+type ChannelPrice = { id_kenh: number; gia_ban: number };
+
 type MasterProduct = {
   id: string;
   imageUrl: string;
@@ -49,7 +58,7 @@ type MasterProduct = {
   conversionRatio: number;
   stock: number;
   mac: number;
-  prices: { store: number; shopee: number; tiktok: number; facebook: number };
+  channelPrices: ChannelPrice[];
   status: "active" | "inactive";
   trang_thai: "dang_ban" | "ngung_ban";
   tags: { id: number; name: string }[];
@@ -67,7 +76,7 @@ const defaultForm: MasterProduct = {
   conversionRatio: 1,
   stock: 0,
   mac: 0,
-  prices: { store: 0, shopee: 0, tiktok: 0, facebook: 0 },
+  channelPrices: [],
   status: "active",
   trang_thai: "dang_ban",
   tags: [],
@@ -88,40 +97,35 @@ export default function ProductsPage() {
   >("all");
   const [form, setForm] = useState<MasterProduct>(defaultForm);
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [tags, setTags] = useState<{ id: number; name: string }[]>([]);
   const [tagSearch, setTagSearch] = useState("");
   const [showTagDropdown, setShowTagDropdown] = useState(false);
+  const [channels, setChannels] = useState<{ id: number; ten_kenh: string }[]>(
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
-
-    const loadProducts = async () => {
-      const res = await fetch("/api/products", { cache: "no-store" });
-      if (!res.ok || cancelled) return;
-      const rows = (await res.json()) as MasterProduct[];
-      const byId = new Map<string, MasterProduct>();
-      for (const r of rows) {
-        if (!byId.has(r.id)) byId.set(r.id, r);
+    (async () => {
+      const [prodRes, tagsRes, chRes] = await Promise.all([
+        fetch("/api/products", { cache: "no-store" }),
+        fetch("/api/tags", { cache: "no-store" }),
+        fetch("/api/channels", { cache: "no-store" }),
+      ]);
+      if (cancelled) return;
+      if (prodRes.ok) {
+        const rows = (await prodRes.json()) as MasterProduct[];
+        const byId = new Map<string, MasterProduct>();
+        for (const r of rows) if (!byId.has(r.id)) byId.set(r.id, r);
+        if (!cancelled) setProducts([...byId.values()]);
       }
-      setProducts([...byId.values()]);
-    };
-
-    const loadTags = async () => {
-      const res = await fetch("/api/tags", { cache: "no-store" });
-      if (!res.ok || cancelled) return;
-      const rows = (await res.json()) as { id: number; name: string }[];
-      setTags(rows);
-    };
-
-    void loadProducts();
-    void loadTags();
-    const timer = setInterval(() => {
-      void loadProducts();
-    }, 5000);
-
+      if (tagsRes.ok && !cancelled) setTags(await tagsRes.json());
+      if (chRes.ok && !cancelled) setChannels(await chRes.json());
+    })();
     return () => {
       cancelled = true;
-      clearInterval(timer);
     };
   }, []);
 
@@ -154,6 +158,27 @@ export default function ProductsPage() {
         hint: `SKU: ${p.sku}`,
       }));
   }, [products, search]);
+
+  const uploadImage = async (file: File) => {
+    setUploadingImage(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch("/api/products/upload-image", {
+      method: "POST",
+      body: fd,
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as {
+        message?: string;
+      } | null;
+      toast.error(data?.message || "Upload ảnh thất bại.");
+      setUploadingImage(false);
+      return;
+    }
+    const { url } = (await res.json()) as { url: string };
+    setForm((prev) => ({ ...prev, imageUrl: url }));
+    setUploadingImage(false);
+  };
 
   const openAdd = () => {
     setDialogMode("add");
@@ -191,10 +216,7 @@ export default function ProductsPage() {
         conversionRatio: form.conversionRatio,
         stock: form.stock,
         mac: form.mac,
-        priceStore: form.prices.store,
-        priceShopee: form.prices.shopee,
-        priceTiktok: form.prices.tiktok,
-        priceFacebook: form.prices.facebook,
+        channelPrices: form.channelPrices,
         status: form.status === "inactive" ? "INACTIVE" : "ACTIVE",
         tagIds: form.tagIds,
       };
@@ -253,15 +275,68 @@ export default function ProductsPage() {
         </h4>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="space-y-1.5 md:col-span-3">
-            <Label htmlFor="imageUrl">Image URL</Label>
-            <Input
-              id="imageUrl"
-              value={form.imageUrl}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, imageUrl: e.target.value }))
-              }
-              placeholder="https://..."
+            <Label>Ảnh sản phẩm</Label>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void uploadImage(file);
+                e.target.value = "";
+              }}
             />
+            {form.imageUrl ? (
+              <div className="relative w-32 h-32 rounded-md border overflow-hidden group">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={form.imageUrl}
+                  alt="Ảnh sản phẩm"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    className="rounded-full bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+                    title="Thay ảnh"
+                  >
+                    <Upload className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({ ...prev, imageUrl: "" }))
+                    }
+                    className="rounded-full bg-white p-1.5 text-red-600 hover:bg-red-50"
+                    title="Xóa ảnh"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={uploadingImage}
+                className="flex h-32 w-32 flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-slate-300 bg-slate-50 text-slate-500 hover:border-slate-400 hover:bg-slate-100 disabled:opacity-60 transition-colors"
+              >
+                {uploadingImage ? (
+                  <span className="text-xs">Đang tải...</span>
+                ) : (
+                  <>
+                    <Upload className="h-6 w-6" />
+                    <span className="text-xs text-center px-2">
+                      Chọn ảnh
+                      <br />
+                      (JPG, PNG, WEBP)
+                    </span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
           <div className="space-y-1.5 md:col-span-2">
             <Label htmlFor="name">Tên sản phẩm</Label>
@@ -440,58 +515,28 @@ export default function ProductsPage() {
           Giá bán đa kênh (VND)
         </h4>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="priceStore">Giá Cửa hàng</Label>
-            <CurrencyInput
-              id="priceStore"
-              value={form.prices.store}
-              onValueChange={(n) =>
-                setForm((prev) => ({
-                  ...prev,
-                  prices: { ...prev.prices, store: n },
-                }))
-              }
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="priceShopee">Giá Shopee</Label>
-            <CurrencyInput
-              id="priceShopee"
-              value={form.prices.shopee}
-              onValueChange={(n) =>
-                setForm((prev) => ({
-                  ...prev,
-                  prices: { ...prev.prices, shopee: n },
-                }))
-              }
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="priceTiktok">Giá Tiktok</Label>
-            <CurrencyInput
-              id="priceTiktok"
-              value={form.prices.tiktok}
-              onValueChange={(n) =>
-                setForm((prev) => ({
-                  ...prev,
-                  prices: { ...prev.prices, tiktok: n },
-                }))
-              }
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="priceFacebook">Giá Facebook</Label>
-            <CurrencyInput
-              id="priceFacebook"
-              value={form.prices.facebook}
-              onValueChange={(n) =>
-                setForm((prev) => ({
-                  ...prev,
-                  prices: { ...prev.prices, facebook: n },
-                }))
-              }
-            />
-          </div>
+          {channels.map((ch) => {
+            const cp = form.channelPrices.find((p) => p.id_kenh === ch.id);
+            return (
+              <div key={ch.id} className="space-y-1.5">
+                <Label>Giá {ch.ten_kenh}</Label>
+                <CurrencyInput
+                  value={cp?.gia_ban ?? 0}
+                  onValueChange={(n) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      channelPrices: [
+                        ...prev.channelPrices.filter(
+                          (p) => p.id_kenh !== ch.id,
+                        ),
+                        { id_kenh: ch.id, gia_ban: n },
+                      ],
+                    }))
+                  }
+                />
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -657,8 +702,17 @@ export default function ProductsPage() {
               {filteredProducts.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>
-                    <div className="flex h-9 w-9 items-center justify-center rounded border bg-slate-50">
-                      <ImageIcon className="h-4 w-4 text-slate-500" />
+                    <div className="flex h-9 w-9 items-center justify-center rounded border bg-slate-50 overflow-hidden">
+                      {item.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <ImageIcon className="h-4 w-4 text-slate-500" />
+                      )}
                     </div>
                   </TableCell>
                   <TableCell className="font-medium">{item.sku}</TableCell>
@@ -706,18 +760,15 @@ export default function ProductsPage() {
                   <TableCell>{formatMoneyViWithUnit(item.mac)}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
-                      <Badge variant="outline">
-                        CH: {formatMoneyViWithUnit(item.prices.store)}
-                      </Badge>
-                      <Badge variant="outline">
-                        Shopee: {formatMoneyViWithUnit(item.prices.shopee)}
-                      </Badge>
-                      <Badge variant="outline">
-                        Tiktok: {formatMoneyViWithUnit(item.prices.tiktok)}
-                      </Badge>
-                      <Badge variant="outline">
-                        Facebook: {formatMoneyViWithUnit(item.prices.facebook)}
-                      </Badge>
+                      {(item.channelPrices ?? []).map((cp) => {
+                        const ch = channels.find((c) => c.id === cp.id_kenh);
+                        return (
+                          <Badge key={cp.id_kenh} variant="outline">
+                            {ch?.ten_kenh ?? `Kênh ${cp.id_kenh}`}:{" "}
+                            {formatMoneyViWithUnit(cp.gia_ban)}
+                          </Badge>
+                        );
+                      })}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -748,8 +799,17 @@ export default function ProductsPage() {
             <Card key={item.id} className="overflow-hidden">
               <CardContent className="p-3">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border bg-slate-50">
-                    <ImageIcon className="h-5 w-5 text-slate-500" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border bg-slate-50 overflow-hidden">
+                    {item.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="h-5 w-5 text-slate-500" />
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">

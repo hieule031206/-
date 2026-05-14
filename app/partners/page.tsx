@@ -122,7 +122,7 @@ function PartnerTable({
           <TableBody>
             {rows.map((item) => (
               <TableRow
-                key={`${item.name}-${item.phone}`}
+                key={item.id}
                 onDoubleClick={() => onRowDoubleClick?.(item)}
                 className={onRowDoubleClick ? "cursor-pointer" : ""}
               >
@@ -237,6 +237,8 @@ export default function PartnersPage() {
 
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [supplierDialogOpen, setSupplierDialogOpen] = useState(false);
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [savingSupplier, setSavingSupplier] = useState(false);
 
   const [customerForm, setCustomerForm] = useState({
     name: "",
@@ -368,8 +370,14 @@ export default function PartnersPage() {
   }, [suppliers, supplierSearch]);
 
   const saveCustomer = () => {
-    if (!customerForm.name || !customerForm.phone || !customerForm.address)
+    if (
+      !customerForm.name ||
+      !customerForm.phone ||
+      !customerForm.address ||
+      savingCustomer
+    )
       return;
+    setSavingCustomer(true);
     void (async () => {
       const res = await fetch("/api/partners", {
         method: "POST",
@@ -385,6 +393,7 @@ export default function PartnersPage() {
         const data = (await res.json().catch(() => null)) as {
           message?: string;
         } | null;
+        setSavingCustomer(false);
         toast.error(data?.message || "Không thể thêm khách hàng.");
         return;
       }
@@ -407,13 +416,20 @@ export default function PartnersPage() {
         ...prev,
       ]);
       setCustomerForm({ name: "", phone: "", address: "" });
+      setSavingCustomer(false);
       setCustomerDialogOpen(false);
     })();
   };
 
   const saveSupplier = () => {
-    if (!supplierForm.name || !supplierForm.phone || !supplierForm.address)
+    if (
+      !supplierForm.name ||
+      !supplierForm.phone ||
+      !supplierForm.address ||
+      savingSupplier
+    )
       return;
+    setSavingSupplier(true);
     void (async () => {
       const res = await fetch("/api/partners", {
         method: "POST",
@@ -429,6 +445,7 @@ export default function PartnersPage() {
         const data = (await res.json().catch(() => null)) as {
           message?: string;
         } | null;
+        setSavingSupplier(false);
         toast.error(data?.message || "Không thể thêm nhà cung cấp.");
         return;
       }
@@ -451,6 +468,7 @@ export default function PartnersPage() {
         ...prev,
       ]);
       setSupplierForm({ name: "", phone: "", address: "" });
+      setSavingSupplier(false);
       setSupplierDialogOpen(false);
     })();
   };
@@ -770,7 +788,9 @@ export default function PartnersPage() {
             >
               Hủy
             </Button>
-            <Button onClick={saveCustomer}>Lưu</Button>
+            <Button onClick={saveCustomer} disabled={savingCustomer}>
+              {savingCustomer ? "Đang lưu..." : "Lưu"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -827,7 +847,9 @@ export default function PartnersPage() {
             >
               Hủy
             </Button>
-            <Button onClick={saveSupplier}>Lưu</Button>
+            <Button onClick={saveSupplier} disabled={savingSupplier}>
+              {savingSupplier ? "Đang lưu..." : "Lưu"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

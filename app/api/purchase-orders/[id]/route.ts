@@ -44,7 +44,7 @@ export async function GET(
 
   const { data: supplier } = await sb
     .from("nha_cung_cap")
-    .select("ten_nha_cung_cap, ten")
+    .select("ten_nha_cung_cap")
     .eq("id", receipt.id_nha_cung_cap)
     .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
@@ -64,9 +64,7 @@ export async function GET(
     id: receipt.id,
     date: receipt.ngay_tao,
     supplierName:
-      supplier?.ten_nha_cung_cap ??
-      supplier?.ten ??
-      `NCC#${receipt.id_nha_cung_cap}`,
+      supplier?.ten_nha_cung_cap ?? `NCC#${receipt.id_nha_cung_cap}`,
     totalAmount: total,
     amountPaid: paid,
     debtAmount: Math.max(total - paid, 0),

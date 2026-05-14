@@ -12,8 +12,8 @@ export function LoginClient() {
   const search = useSearchParams();
   const nextPath = search.get("next") || "/pos";
 
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("123456");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +28,9 @@ export function LoginClient() {
       });
 
       if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { message?: string } | null;
+        const data = (await res.json().catch(() => null)) as {
+          message?: string;
+        } | null;
         throw new Error(data?.message || "Đăng nhập thất bại.");
       }
 
@@ -51,12 +53,14 @@ export function LoginClient() {
             placeholder="Tên đăng nhập"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
           />
           <Input
             placeholder="Mật khẩu"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
           />
           {error && <p className="text-sm text-red-600">{error}</p>}
           <Button className="w-full" onClick={submit} disabled={loading}>
@@ -67,4 +71,3 @@ export function LoginClient() {
     </div>
   );
 }
-

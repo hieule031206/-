@@ -19,35 +19,57 @@ const CreateInvoiceSchema = z.object({
         quantity: z.number().positive(),
         unitPrice: z.number().nonnegative(),
         conversionMultiplier: z.number().positive().default(1),
-      })
+      }),
     )
     .min(1),
 });
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await getSession();
-  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  if (!session)
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
   const sb = supabaseAdmin();
-  const { data, error } = await sb
-    .from("hoa_don_ban")
-    .select("id, ngay_tao, trang_thai, tien_hang, giam_gia, phi_san, phi_san_thuc_te, phi_hop, tong_thanh_toan, loi_nhuan_rong, so_tien_da_thanh_toan, id_kenh, id_khach_hang, id_nguoi_tao, khach_hang:khach_hang(ten_khach_hang), kenh:kenh_ban_hang(ten_kenh)")
-    .eq("tai_khoan_id", session.accountId)
-    .order("ngay_tao", { ascending: false })
-    .limit(100);
+  const url = new URL(req.url);
+  const monthParam = url.searchParams.get("month"); // YYYY-MM
+  const allParam = url.searchParams.get("all");
 
-  if (error) return NextResponse.json({ message: error.message }, { status: 500 });
+  let query = sb
+    .from("hoa_don_ban")
+    .select(
+      "id, ngay_tao, trang_thai, tien_hang, giam_gia, phi_san, phi_san_thuc_te, phi_hop, tong_thanh_toan, loi_nhuan_rong, so_tien_da_thanh_toan, id_kenh, id_khach_hang, id_nguoi_tao, khach_hang:khach_hang(ten_khach_hang), kenh:kenh_ban_hang(ten_kenh)",
+    )
+    .eq("tai_khoan_id", session.accountId)
+    .order("ngay_tao", { ascending: false });
+
+  if (!allParam) {
+    const m = monthParam ?? new Date().toISOString().slice(0, 7);
+    const [y, mo] = m.split("-").map(Number);
+    const nextMo = mo === 12 ? 1 : mo + 1;
+    const nextY = mo === 12 ? y + 1 : y;
+    const from = `${y}-${String(mo).padStart(2, "0")}-01`;
+    const to = `${nextY}-${String(nextMo).padStart(2, "0")}-01`;
+    query = query.gte("ngay_tao", from).lt("ngay_tao", to);
+  }
+
+  const { data, error } = await query;
+  if (error)
+    return NextResponse.json({ message: error.message }, { status: 500 });
   return NextResponse.json(data ?? []);
 }
 
 export async function POST(req: Request) {
   const session = await getSession();
-  if (!session) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  if (!session)
+    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
 
   const body = await req.json().catch(() => null);
   const parsed = CreateInvoiceSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ message: "Dữ liệu hóa đơn không hợp lệ." }, { status: 400 });
+    return NextResponse.json(
+      { message: "Dữ liệu hóa đơn không hợp lệ." },
+      { status: 400 },
+    );
   }
 
   const sb = supabaseAdmin();
@@ -61,7 +83,10 @@ export async function POST(req: Request) {
     .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
   if (chErr || !channel) {
-    return NextResponse.json({ message: "Kênh bán không hợp lệ." }, { status: 400 });
+    return NextResponse.json(
+      { message: "Kênh bán không hợp lệ." },
+      { status: 400 },
+    );
   }
 
   const productIds = payload.items.map((i) => i.productId);
@@ -71,14 +96,38 @@ export async function POST(req: Request) {
     .select("id, gia_von_binh_quan")
     .in("id", productIds)
     .eq("tai_khoan_id", session.accountId);
-  if (prodErr) return NextResponse.json({ message: prodErr.message }, { status: 500 });
+  if (prodErr)
+    return NextResponse.json({ message: prodErr.message }, { status: 500 });
 
   const { data: stocks, error: stockErr } = await sb
     .from("ton_kho")
     .select("id_san_pham, so_luong")
     .in("id_san_pham", productIds)
     .eq("tai_khoan_id", session.accountId);
-  if (stockErr) return NextResponse.json({ message: stockErr.message }, { status: 500 });
+  if (stockErr)
+    return NextResponse.json({ message: stockErr.message }, { status: 500 });
+
+  const { data: conversions, error: convBatchErr } = await sb
+    .from("quy_doi_don_vi")
+    .select("id_san_pham, ty_le_quy_doi")
+    .in("id_san_pham", productIds)
+    .eq("tai_khoan_id", session.accountId);
+  if (convBatchErr)
+    return NextResponse.json(
+      { message: convBatchErr.message },
+      { status: 500 },
+    );
+
+  const convMap = new Map<number, number>(
+    (conversions ?? []).map((c) => [
+      Number(c.id_san_pham),
+      Number(c.ty_le_quy_doi ?? 1),
+    ]),
+  );
+  const stockMap = new Map<number, number>(
+    (stocks ?? []).map((s) => [Number(s.id_san_pham), Number(s.so_luong ?? 0)]),
+  );
+  const productMap = new Map((products ?? []).map((p) => [Number(p.id), p]));
 
   // Calculate totals and validate stock
   let tienHang = 0;
@@ -86,28 +135,20 @@ export async function POST(req: Request) {
 
   const details = [];
   for (const i of payload.items) {
-    const product = (products ?? []).find((p) => p.id === i.productId);
-    const stock = (stocks ?? []).find((s) => s.id_san_pham === i.productId);
+    const product = productMap.get(i.productId);
+    const multiplier = convMap.get(i.productId) ?? 1;
 
-    // Fetch conversion ratio for stock calculation
-    const { data: conversion, error: convErr } = await sb
-      .from("quy_doi_don_vi")
-      .select("ty_le_quy_doi")
-      .eq("id_san_pham", i.productId)
-      .eq("tai_khoan_id", session.accountId)
-      .maybeSingle();
-    const multiplier = Number(conversion?.ty_le_quy_doi ?? 1);
-
+    const currentStock = stockMap.get(i.productId) ?? 0;
     const qtyInBase = i.unit === "Hộp" ? i.quantity * multiplier : i.quantity;
     // unitPrice is already the price for the sold unit (piece or box), no need to multiply again
     // Price = BasePrice × ConversionRate is handled by the POS before sending
     const lineTotal = i.unitPrice * i.quantity;
     const giaVonLucBan = Number(product?.gia_von_binh_quan ?? 0);
 
-    if (!stock || Number(stock.so_luong) < qtyInBase) {
+    if (currentStock < qtyInBase) {
       return NextResponse.json(
         { message: `Không đủ tồn kho cho sản phẩm ID=${i.productId}.` },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -127,11 +168,12 @@ export async function POST(req: Request) {
   }
 
   const giamGia = Math.min(payload.discount, tienHang);
-  const phiSan = Math.round((tienHang * Number(channel.phan_tram_phi || 0)) / 100);
+  const phiSan = Math.round(
+    ((tienHang - giamGia) * Number(channel.phan_tram_phi || 0)) / 100,
+  );
   const phiHop = Number(payload.packagingFee || 0);
-  // Packaging fee is added to the total order value
-  // Customer pays: tienHang + phiHop - giamGia - phiSan
-  const tongThanhToan = Math.max(tienHang + phiHop - giamGia - phiSan, 0);
+  // Customer pays: tienHang - giamGia + phiHop - phiSan
+  const tongThanhToan = Math.max(tienHang - giamGia + phiHop - phiSan, 0);
 
   // Recalculate profit after channel fee and packaging fee deduction
   loiNhuanRong -= phiSan + phiHop;
@@ -158,7 +200,8 @@ export async function POST(req: Request) {
       })
       .select("id")
       .single();
-    if (cusErr) return NextResponse.json({ message: cusErr.message }, { status: 500 });
+    if (cusErr)
+      return NextResponse.json({ message: cusErr.message }, { status: 500 });
     customerId = created.id;
   }
 
@@ -188,7 +231,10 @@ export async function POST(req: Request) {
     .single();
 
   if (invErr || !invoice) {
-    return NextResponse.json({ message: invErr?.message || "Tạo hóa đơn thất bại." }, { status: 500 });
+    return NextResponse.json(
+      { message: invErr?.message || "Tạo hóa đơn thất bại." },
+      { status: 500 },
+    );
   }
 
   // Insert invoice details
@@ -201,27 +247,21 @@ export async function POST(req: Request) {
       gia_ban: d.gia_ban,
       gia_von_luc_ban: d.gia_von_luc_ban,
       tai_khoan_id: session.accountId,
-    }))
+    })),
   );
-  if (detailErr) return NextResponse.json({ message: detailErr.message }, { status: 500 });
+  if (detailErr)
+    return NextResponse.json({ message: detailErr.message }, { status: 500 });
 
   // Update stock + ledger
   for (const d of details) {
-    const { data: currentStock, error: stErr } = await sb
-      .from("ton_kho")
-      .select("so_luong")
-      .eq("id_san_pham", d.id_san_pham)
-      .eq("tai_khoan_id", session.accountId)
-      .maybeSingle();
-    if (stErr || !currentStock) return NextResponse.json({ message: "Không đọc được tồn kho." }, { status: 500 });
-
-    const nextStock = Number(currentStock.so_luong) - d.qtyInBase;
+    const nextStock = (stockMap.get(d.id_san_pham) ?? 0) - d.qtyInBase;
     const { error: upErr } = await sb
       .from("ton_kho")
       .update({ so_luong: nextStock })
       .eq("id_san_pham", d.id_san_pham)
       .eq("tai_khoan_id", session.accountId);
-    if (upErr) return NextResponse.json({ message: upErr.message }, { status: 500 });
+    if (upErr)
+      return NextResponse.json({ message: upErr.message }, { status: 500 });
 
     const { error: ledErr } = await sb.from("lich_su_kho").insert({
       id_san_pham: d.id_san_pham,
@@ -230,7 +270,8 @@ export async function POST(req: Request) {
       id_tham_chieu: invoice.id,
       tai_khoan_id: session.accountId,
     });
-    if (ledErr) return NextResponse.json({ message: ledErr.message }, { status: 500 });
+    if (ledErr)
+      return NextResponse.json({ message: ledErr.message }, { status: 500 });
   }
 
   return NextResponse.json(
@@ -242,7 +283,6 @@ export async function POST(req: Request) {
       cong_no: debtAmount,
       trang_thai: invoiceStatus,
     },
-    { status: 201 }
+    { status: 201 },
   );
 }
-
