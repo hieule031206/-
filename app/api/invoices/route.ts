@@ -166,6 +166,8 @@ export async function POST(req: Request) {
       qtyInBase,
     });
   }
+  const giamGiaHoaDon = Number(payload.discount ?? 0);
+  loiNhuanRong = loiNhuanRong - giamGiaHoaDon;
 
   const giamGia = Math.min(payload.discount, tienHang);
   const phiSan = Math.round(
