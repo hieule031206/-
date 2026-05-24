@@ -1183,25 +1183,77 @@ export default function OrdersPage() {
                     <span className="font-semibold">Khách hàng:</span>{" "}
                     {detailData.customerName}
                   </p>
-                  <p>
-                    <span className="font-semibold">Tổng tiền:</span>{" "}
-                    {formatMoneyViWithUnit(detailData.totalAmount)}
-                  </p>
-                  <p>
-                    <span className="font-semibold">Đã thanh toán:</span>{" "}
-                    {formatMoneyViWithUnit(detailData.amountPaid)}
-                  </p>
-                  <p
-                    className={
-                      detailData.debtAmount > 0
-                        ? "font-semibold text-red-600"
-                        : "font-semibold text-emerald-700"
-                    }
-                  >
-                    {detailData.debtAmount > 0
-                      ? `Còn nợ: ${formatMoneyViWithUnit(detailData.debtAmount)}`
-                      : "Đã thanh toán đủ"}
-                  </p>
+
+                  {/* Tính toán hiển thị chuẩn theo logic mới cho khách xem */}
+                  {(() => {
+                    // 1. Tính tổng tiền hàng gốc từ danh sách sản phẩm
+                    const totalHangGoc =
+                      detailData.items?.reduce(
+                        (sum, item) =>
+                          sum +
+                          (item.subtotal ||
+                            item.unitPrice * item.quantity ||
+                            0),
+                        0,
+                      ) || 0;
+
+                    // 2. Lấy số tiền giảm giá trực tiếp cho khách (nếu có)
+                    const discount =
+                      (detailData as any).discount ||
+                      (detailData as any).giamGia ||
+                      (detailData as any).giam_gia ||
+                      0;
+
+                    // 3. Tổng tiền khách phải thanh toán = Tiền hàng - Giảm giá
+                    const finalTotalForCustomer = Math.max(
+                      totalHangGoc - discount,
+                      0,
+                    );
+
+                    // 4. Số tiền còn nợ thực tế = Tổng thanh toán - Tiền khách đã trả trước
+                    const realDebt = Math.max(
+                      finalTotalForCustomer - detailData.amountPaid,
+                      0,
+                    );
+
+                    return (
+                      <>
+                        <p>
+                          <span className="font-semibold">Tổng tiền hàng:</span>{" "}
+                          {formatMoneyViWithUnit(totalHangGoc)}
+                        </p>
+
+                        {discount > 0 && (
+                          <p className="text-amber-600">
+                            <span className="font-semibold">Giảm giá:</span> -
+                            {formatMoneyViWithUnit(discount)}
+                          </p>
+                        )}
+
+                        <p>
+                          <span className="font-semibold">Tổng tiền:</span>{" "}
+                          {formatMoneyViWithUnit(finalTotalForCustomer)}
+                        </p>
+
+                        <p>
+                          <span className="font-semibold">Đã thanh toán:</span>{" "}
+                          {formatMoneyViWithUnit(detailData.amountPaid)}
+                        </p>
+
+                        <p
+                          className={
+                            realDebt > 0
+                              ? "font-semibold text-red-600"
+                              : "font-semibold text-emerald-700"
+                          }
+                        >
+                          {realDebt > 0
+                            ? `Còn nợ: ${formatMoneyViWithUnit(realDebt)}`
+                            : "Đã thanh toán đủ"}
+                        </p>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="max-h-80 overflow-auto rounded-md border -webkit-overflow-scrolling: touch">

@@ -175,7 +175,8 @@ export async function POST(req: Request) {
   );
   const phiHop = Number(payload.packagingFee || 0);
   // Customer pays: tienHang - giamGia + phiHop - phiSan
-  const tongThanhToan = Math.max(tienHang - giamGia + phiHop - phiSan, 0);
+  // Bỏ đoạn trừ phiSan đi, khách chỉ được trừ giảm giá và cộng phí hộp thôi
+  const tongThanhToan = Math.max(tienHang - giamGia + phiHop, 0);
 
   // Recalculate profit after channel fee and packaging fee deduction
   loiNhuanRong -= phiSan + phiHop;

@@ -403,10 +403,7 @@ export default function PosPage() {
   const platformFee = Math.round((subtotal * feePercent) / 100);
   // Packaging fee is added to the total order value
   // Customer pays: subtotal + packagingFee - discount - platformFee
-  const finalPayable = Math.max(
-    subtotal + Number(packagingFee) - discount - platformFee,
-    0,
-  );
+  const finalPayable = Math.max(subtotal + Number(packagingFee) - discount, 0);
 
   const handleSaveInvoice = async () => {
     if (isSubmitting) return;
