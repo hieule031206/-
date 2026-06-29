@@ -401,9 +401,9 @@ export default function PosPage() {
   );
   const feePercent = selectedChannel?.phan_tram_phi ?? 0;
   const platformFee = Math.round((subtotal * feePercent) / 100);
-  // Packaging fee is added to the total order value
-  // Customer pays: subtotal + packagingFee - discount - platformFee
-  const finalPayable = Math.max(subtotal + Number(packagingFee) - discount, 0);
+  // Packaging fee is shop's expense, not charged to customer
+  // Customer pays: subtotal - discount
+  const finalPayable = Math.max(subtotal - discount, 0);
 
   const handleSaveInvoice = async () => {
     if (isSubmitting) return;

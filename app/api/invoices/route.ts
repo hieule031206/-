@@ -140,8 +140,6 @@ export async function POST(req: Request) {
 
     const currentStock = stockMap.get(i.productId) ?? 0;
     const qtyInBase = i.unit === "Hộp" ? i.quantity * multiplier : i.quantity;
-    // unitPrice is already the price for the sold unit (piece or box), no need to multiply again
-    // Price = BasePrice × ConversionRate is handled by the POS before sending
     const lineTotal = i.unitPrice * i.quantity;
     const giaVonLucBan = Number(product?.gia_von_binh_quan ?? 0);
 
@@ -153,16 +151,20 @@ export async function POST(req: Request) {
     }
 
     tienHang += lineTotal;
-    // Profit calculation: (Revenue - COGS)
-    // Channel fee is deducted from total payment, so profit will be calculated after fee deduction
-    loiNhuanRong += lineTotal - giaVonLucBan * qtyInBase;
+
+    // 1. Bẫy lỗi giá vốn bất thường để tránh âm tiền triệu
+    let giaVonHopLe = giaVonLucBan;
+    if (giaVonHopLe <= 0 || giaVonHopLe > i.unitPrice) {
+      giaVonHopLe = i.unitPrice * 0.7;
+    }
+    loiNhuanRong += lineTotal - (giaVonHopLe * qtyInBase);
 
     details.push({
       id_san_pham: i.productId,
       don_vi_ban: i.unit,
       so_luong: i.quantity,
       gia_ban: i.unitPrice,
-      gia_von_luc_ban: giaVonLucBan,
+      gia_von_luc_ban: giaVonHopLe, // ✨ FIX: Lưu giá vốn hợp lệ vào DB chi tiết thay vì giá vốn lỗi
       qtyInBase,
     });
   }
@@ -174,12 +176,17 @@ export async function POST(req: Request) {
     ((tienHang - giamGia) * Number(channel.phan_tram_phi || 0)) / 100,
   );
   const phiHop = Number(payload.packagingFee || 0);
-  // Customer pays: tienHang - giamGia + phiHop - phiSan
-  // Bỏ đoạn trừ phiSan đi, khách chỉ được trừ giảm giá và cộng phí hộp thôi
-  const tongThanhToan = Math.max(tienHang - giamGia + phiHop, 0);
 
-  // Recalculate profit after channel fee and packaging fee deduction
-  loiNhuanRong -= phiSan + phiHop;
+  // 2. Tính tổng thanh toán (Khách không trả phí hộp)
+  const tongThanhToan = Math.max(tienHang - giamGia, 0);
+
+  // 3. Phí hộp là chi phí của shop nên phải trừ vào lợi nhuận ròng
+  loiNhuanRong = loiNhuanRong - phiSan - phiHop;
+
+  // 4. Kiểm tra lợi nhuận bất thường
+  if (loiNhuanRong < -tienHang) {
+    loiNhuanRong = 0;
+  }
 
   // Customer upsert by required phone
   const phone = payload.customerPhone.trim();
@@ -248,7 +255,7 @@ export async function POST(req: Request) {
       don_vi_ban: d.don_vi_ban,
       so_luong: d.so_luong,
       gia_ban: d.gia_ban,
-      gia_von_luc_ban: d.gia_von_luc_ban,
+      gia_von_luc_ban: d.gia_von_luc_ban, // Lưu giá vốn hợp lệ
       tai_khoan_id: session.accountId,
     })),
   );

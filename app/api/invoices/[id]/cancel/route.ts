@@ -24,7 +24,7 @@ export async function POST(
 
   const { data: invoice, error: invErr } = await sb
     .from("hoa_don_ban")
-    .select("id, trang_thai")
+    .select("id, trang_thai, loi_nhuan_rong")
     .eq("id", invoiceId)
     .eq("tai_khoan_id", session.accountId)
     .maybeSingle();
@@ -120,7 +120,7 @@ export async function POST(
 
   const { error: stErr } = await sb
     .from("hoa_don_ban")
-    .update({ trang_thai: "da_huy" })
+    .update({ trang_thai: "da_huy", loi_nhuan_rong: 0 })
     .eq("id", invoiceId)
     .eq("tai_khoan_id", session.accountId);
   if (stErr)

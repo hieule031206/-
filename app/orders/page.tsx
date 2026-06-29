@@ -562,16 +562,12 @@ export default function OrdersPage() {
       return s + (Number(o.total) * feePercent) / 100;
     }, 0);
 
-    // grossProfit = (Revenue - COGS) = loi_nhuan_rong + channelFees + packagingFees
+    // grossProfit = Revenue - COGS = totalProfit + totalChannelFees + totalPackagingFees
     const grossProfit = totalProfit + totalChannelFees + totalPackagingFees;
 
-    // netProfit = grossProfit - channelFees - adSpend - shipping - boxFees
-    const netProfit =
-      grossProfit -
-      totalChannelFees -
-      totalAdSpend -
-      totalShipping -
-      totalBoxFees;
+    // netProfit thực tế chỉ cần lấy totalProfit từ DB trừ đi các chi phí vận hành NGOÀI HÓA ĐƠN (như Quảng cáo, Vận chuyển, Phí hộp phát sinh ngoài nếu có)
+    // Không trừ lại totalChannelFees và totalPackagingFees nữa vì DB đã trừ rồi.
+    const netProfit = totalProfit - totalAdSpend - totalShipping;
 
     return {
       totalOrders: active.length,

@@ -124,10 +124,8 @@ export async function GET(req: Request) {
       i.phi_san_thuc_te !== null && i.phi_san_thuc_te !== undefined
         ? Number(i.phi_san_thuc_te)
         : (channelRateById.get(Number(i.id_kenh)) ?? 0);
-    // Reconstruct the base amount before fee deduction
-    // tong_thanh_toan = tienHang + phiHop - giamGia - phiSan
-    // So tienHang + phiHop - giamGia = tong_thanh_toan + phiSan
-    const baseForFeeCalc = Number(i.tong_thanh_toan) + Number(i.phi_san ?? 0);
+    // baseForFeeCalc chính là (tienHang - giamGia) = tong_thanh_toan
+    const baseForFeeCalc = Number(i.tong_thanh_toan);
     const feeDeducted = Math.round((baseForFeeCalc * savedRate) / 100);
     return s + feeDeducted + Number(i.phi_hop ?? 0);
   }, 0);
